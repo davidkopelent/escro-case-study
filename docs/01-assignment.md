@@ -7,11 +7,11 @@ Demo přístupy: advokát [e-mail / heslo], Escro admin [e-mail / heslo]
 
 ## 1. Kontext
 
-Escro je aplikace pro advokáty ke správě advokátní úschovy v realitních transakcích. Tahle case study řeší jednu část procesu: [komunikaci se smluvními stranami / sběr údajů do kupní smlouvy]. Uživatelé jsou [advokát, kupující a prodávající].
+Escro je aplikace pro advokáty ke správě advokátní úschovy v realitních transakcích. Tahle case study řeší jednu část procesu: sběr údajů do kupní smlouvy. Uživatelé jsou advokáti, kupující a prodávající.
 
 ## 2. Problém
 
-Údaje do smlouvy se dnes typicky sbírají [e-mailem / telefonicky] a přepisují se do smlouvy. Chyby v [adresách / označení nemovitosti / identifikačních údajích] pak zdržují [přípravu smlouvy / vklad do katastru]. Cílem je, aby strany údaje vyplnily samy, jednou a ve správné podobě, a advokát je jen zkontroloval.
+Údaje do smlouvy se dnes typicky sbírají e-mailem/telefonicky a přepisují se do smlouvy. Chyby v údajích pak zdržují celý proces. Cílem je, aby strany údaje vyplnily samy, jednou a ve správné podobě, a advokát je jen zkontroloval.
 
 ## 3. Zadání
 
@@ -103,6 +103,19 @@ Adresy (trvalého pobytu, sídla i nemovitosti) se ověřují přes veřejnou sl
 1. Má advokát údaje stran jen kontrolovat, nebo je i předvyplňovat?
 2. Sbírat rodné číslo už ve formuláři, nebo až při AML identifikaci?
 3. Má strana vidět údaje druhé strany, a pokud ano, které?
+
+## 10. Záměrně mimo rozsah
+
+| Co chybí | Proč ne teď | Jak v produkci |
+| --- | --- | --- |
+| Odesílání pozvánek e-mailem | Tok aplikace na něm nestojí, linky kopíruje advokát | Transakční e-maily se šablonami a sledováním doručení |
+| Generování textu kupní a úschovní smlouvy | Šablony musí schválit advokáti, jinak hrozí právní chyby | Šablony spravované advokátem, generování PDF z vyplněných údajů |
+| Elektronický podpis a ověření identity | Regulovaná oblast | BankID / kvalifikovaný elektronický podpis |
+| AML identifikace z dokladů | Zákonná povinnost advokáta, dělá ji osobně | Nahrání dokladu nebo ověření přes BankID, záznam pro kontrolu |
+| Napojení na Elektronickou knihu úschov | Vyžaduje přístup přes Portál ČAK | Odeslání hlášení z aplikace místo ručního přepisu |
+| Podání návrhu na vklad | Navazující krok procesu, řeší zbytek Escra | Předvyplnění formuláře návrhu z údajů případu |
+| Samotná úschova peněz | Peníze drží advokát na zvláštním účtu, aplikace je jen eviduje | Evidence stavu úschovy a podmínek výplaty |
+
 
 ## Poznámka k vibecodingu
 
