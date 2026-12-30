@@ -34,7 +34,7 @@ Když je specifikace v rozporu s tímto souborem, platí specifikace a rozpor na
 - Adresa z RÚIAN se ukládá jako kód adresního místa + snapshot textu + čas ověření. Když RÚIAN adresu nenajde, formulář povolí ruční zadání s příznakem neověřeno.
 
 ## Práce na úkolech
-- Implementuj po malých krocích podle specifikace; po každém kroku řekni, jak ho ověřit.
+- Implementuj po malých krocích podle specifikace a specifikací v `docs/specs/`; po každém kroku řekni, jak ho ověřit.
 - Neměň rozsah ani pole formulářů bez záznamu rozhodnutí v `docs/04-decisions.md`.
 - Chybové stavy jsou součást zadání: neplatný/expirovaný token, duplicitní odeslání, RÚIAN bez výsledku, přístup k cizímu případu.
 - Po změně spusť `npm run build` a relevantní testy; výsledek nahlas, i když selžou.
