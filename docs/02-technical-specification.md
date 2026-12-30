@@ -1,0 +1,71 @@
+# 02 — Technická specifikace
+
+## Základní uživatelská flow
+- Advokát vytvoří případ: typ nemovitosti (byt / dům), její označení (adresa ověřená přes RÚIAN, parcelní číslo, katastrální území, číslo listu vlastnictví, u bytu číslo jednotky a spoluvlastnický podíl), dohodnuté podmínky (kupní cena a měna CZK/EUR, záloha, způsob úhrady a úschova) a e-maily obou stran.
+- Systém vygeneruje unikátní link pro každou stranu.
+- Advokát linky pošle smluvním stranám. V MVP linky kopíruje z administrace, odesílání e-mailem z aplikace je další krok.
+- Každá strana přes link vyplní formulář: údaje o sobě (identifikace, kontakt, bankovní účet), případně údaje manžela/manželky při společném jmění, potvrzení předvyplněných údajů o nemovitosti a podmínkách a doplňující otázky podle role (prodávající: prohlášení o právních vadách, termín předání; kupující: způsob financování, termín složení peněz do úschovy). Formulář se průběžně ukládá a odesílá jedním tlačítkem.
+- Advokát v administraci vidí údaje obou stran vedle sebe, nesrovnalosti a neověřené adresy zvýrazněné. Údaje může upravit a případ označit jako zkontrolovaný.
+- Escro admin vidí všechny případy a jejich stavy, obsah nemění.
+
+## Stavy případu
+`založeno → čeká na strany → vyplněno oběma stranami → zkontrolováno` (+ `zrušeno`).
+Stav se odvozuje z vyplnění stran; na `zkontrolováno` ho ručně přepíná advokát. U každé strany se zvlášť eviduje: link vygenerován, formulář rozepsán, odesláno.
+
+## Obrazovky
+- Admin: přihlášení, seznam případů (stav, strany, advokát, datum, filtr podle stavu), založení případu, detail případu.
+- Strana: formulář (po krocích), potvrzení odeslání, chybová stránka neplatného nebo expirovaného linku.
+
+## Formulář strany
+Kroky: 1) údaje o vás, 2) nemovitost a podmínky (potvrzení + doplňující otázky), 3) kontrola a odeslání. Průběžné ukládání rozepsaného formuláře, validace inline, chybové hlášky česky a konkrétně. U každého pole krátké vysvětlení, proč se údaj potřebuje.
+
+### Obě strany
+- Typ osoby (fyzická / právnická) — přepínač mění další pole.
+- FO: jméno a příjmení, datum narození, adresa trvalého pobytu (RÚIAN autocomplete).
+- PO: název, IČO, sídlo (RÚIAN autocomplete), osoba oprávněná jednat (jméno, funkce).
+- E-mail, telefon.
+- Bankovní účet (prodávající pro výplatu z úschovy, kupující pro vrácení při neuskutečnění převodu), validace formátu.
+- Potvrzení předvyplněných údajů o nemovitosti a podmínkách, případně poznámka k nesrovnalosti.
+
+### Společné jmění manželů
+Formulář obou stran obsahuje otázku na společné jmění manželů — u kupujícího „Kupujete nemovitost do společného jmění manželů?“, u prodávajícího „Je nemovitost ve společném jmění manželů?“. Při odpovědi ano se zobrazí identifikační pole pro manžela/manželku (jméno a příjmení, datum narození, adresa trvalého pobytu přes RÚIAN, e-mail, telefon). Ostatní údaje (bankovní účet, doplňující otázky) se nezdvojují. V administraci se manžel/manželka zobrazí jako druhá osoba u téže strany. Datově jde o vnořený objekt `spouse` v datech strany.
+
+### Prodávající navíc
+- Prohlášení o právních vadách (zástavy, věcná břemena, exekuce, nájemní vztahy) — strukturované odpovědi, ne volný text.
+- Stávající hypotéka / zástava na nemovitosti.
+- PENB: potvrzení, že průkaz energetické náročnosti existuje.
+- Navrhovaný termín předání nemovitosti.
+
+### Kupující navíc
+- Způsob financování (vlastní zdroje / hypotéka / kombinace).
+- Termín složení peněz do úschovy.
+
+### Validace
+Povinná pole podle typu osoby a role; IČO 8 číslic s kontrolním součtem; bankovní účet ve formátu českého účtu s validací modulo 11; e-mail a telefon formát; datum narození v minulosti; kupní cena kladné číslo. Server validuje stejně jako klient (sdílené Zod schéma).
+
+## Administrace
+- Seznam případů: stav, typ a adresa nemovitosti, strany, advokát, datum založení; filtr podle stavu.
+- Založení případu: typ a označení nemovitosti (adresa přes RÚIAN), podmínky, e-maily stran; po založení zobrazení linků ke zkopírování, možnost link revokovat a vygenerovat nový.
+- Detail případu: údaje obou stran vedle sebe (včetně manžela/manželky), zvýrazněné nesrovnalosti a neověřené adresy, editace údajů, označení případu jako zkontrolovaného, audit log změn (kdo, kdy, co).
+
+## Role a oprávnění
+| Akce | Advokát | Escro admin |
+|---|---|---|
+| Vidět případy | jen svoje | všechny |
+| Založit případ, generovat linky | ano | ano (přiřadí advokáta) |
+| Upravit údaje stran a nemovitosti | ano | ne |
+| Označit případ jako zkontrolovaný | ano | ne |
+| Audit log | svoje případy | všechny |
+
+Oprávnění se vynucují na serveru. Rodné číslo se ve formuláři nesbírá (viz zadání); pokud se v budoucnu sbírat bude, v administraci se maskuje.
+
+## RÚIAN integrace
+Adresy se ověřují přes veřejnou službu ČÚZK GeocodeSOE suggest nad adresními místy, volanou přes backend proxy s cache a timeoutem. Autocomplete od 3 znaků, debounce 300 ms. Ukládá se kód adresního místa (`magicKey`), snapshot textu adresy a čas ověření. Když RÚIAN adresu nenajde nebo služba neodpovídá, formulář povolí ruční zadání a adresa se v administraci označí jako neověřená. Veřejná data RÚIAN mají informativní charakter, adresu nakonec kontroluje advokát.
+
+## Chybové stavy
+- Neplatný nebo expirovaný link: srozumitelná stránka s pokynem kontaktovat advokáta, žádná data případu se nezobrazí.
+- Duplicitní odeslání formuláře: druhé odeslání se odmítne, strana vidí potvrzení prvního.
+- Odeslaný formulář nelze přes link znovu upravit; úpravy dělá advokát v administraci (audit log).
+- RÚIAN bez výsledku nebo výpadek: ruční zadání adresy s příznakem neověřeno.
+- Přístup advokáta k cizímu případu: 404, jako by případ neexistoval.
+- Zrušený případ: linky přestanou fungovat.
