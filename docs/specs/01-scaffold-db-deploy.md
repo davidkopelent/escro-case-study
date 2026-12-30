@@ -17,8 +17,8 @@ Prázdná, ale nasazená aplikace s databází a demo daty. Deploy je tím ově�
 - Vizuální design nad rámec základního layoutu.
 
 ## Hotovo, když
-- [ ] `npm run dev` běží lokálně a úvodní stránka se zobrazí.
-- [ ] `npm run db:push` a `npm run db:seed` projdou lokálně i proti produkční databázi.
-- [ ] Aplikace je nasazená na veřejné Vercel URL a stránka se načte.
-- [ ] Demo uživatelé a případ jsou v produkční databázi (ověřeno dotazem nebo Drizzle Studio).
-- [ ] `npm run build` projde bez chyb a varování o typech.
+- [x] `npm run dev` běží lokálně a úvodní stránka se zobrazí.
+- [x] `npm run db:push` a `npm run db:seed` projdou lokálně i proti produkční databázi.
+- [x] Aplikace je nasazená na veřejné Vercel URL a stránka se načte.
+- [x] Demo uživatelé a případ jsou v produkční databázi (ověřeno dotazem nebo Drizzle Studio).
+- [x] `npm run build` projde bez chyb a varování o typech.

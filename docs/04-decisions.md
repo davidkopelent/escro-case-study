@@ -61,3 +61,25 @@ Záznam rozhodnutí z 30. 12. 2026. Formát: rozhodnutí, proč, zvažovaná alt
 **Rozhodnutí:** Zadání, specifikace a UI česky; názvy souborů, kód, tabulky a commit messages anglicky.
 **Proč:** Produkt i zadání jsou české, doménové pojmy nemají přesné anglické ekvivalenty. Identifikátory v kódu anglicky, jak je zvykem.
 **Alternativa:** Vše anglicky — zamítnuto, ztráta přesnosti v doménových pojmech.
+
+## Závislosti pro scaffold a databázi
+**Rozhodnutí:** Kromě stacku z `AGENTS.md` (Next.js, Tailwind, Drizzle, Zod) přidávám:
+- `postgres` (postgres.js) — driver pro Drizzle; funguje stejně s lokálním Postgresem v Dockeru i s Neonem, bez zvláštního kódu pro každé prostředí.
+- `bcryptjs` — hashování hesel admin účtů (architektura počítá s bcrypt); čistý JS, bez nativní kompilace na Vercelu.
+- `drizzle-kit` (dev) — `db:push` a Drizzle Studio.
+- `tsx` (dev) — spuštění TypeScript seed skriptu bez build kroku.
+- shadcn/ui a co přidal jeho `init`: `@base-ui/react`, `class-variance-authority`, `cn`, `lucide-react`, `tw-animate-css`, `shadcn` (CSS preset). Komponenty se kopírují do `src/components/ui`, takže jsou čitelné a upravitelné.
+
+**Proč:** Každá řeší konkrétní potřebu specu 01–02 a nic z toho se nedá rozumně napsat ručně.
+**Alternativa:** `@neondatabase/serverless` driver — vázal by lokální vývoj na Neon; `bcrypt` (nativní) — zbytečné riziko při buildu.
+
+## Schéma přes `db:push`, bez migračních souborů
+**Rozhodnutí:** Schéma se do databáze aplikuje přes `drizzle-kit push` přímo z `src/db/schema.ts`, lokálně i na produkci.
+**Proč:** Jedna produkční databáze s demo daty, žádná produkční data k zachování; push je pro case study nejjednodušší a čitelný.
+**Alternativa:** `drizzle-kit generate` + `migrate` s verzovanými SQL migracemi — správná volba, jakmile budou v produkci skutečná data.
+
+## Seed je opakovatelný
+**Rozhodnutí:** `npm run db:seed` upsertuje demo uživatele podle e-mailu a demo případ (pevné ID) smaže a založí znovu. Ostatní případy nemění.
+**Proč:** Seed jde bezpečně pustit znovu proti produkci, třeba po úpravě demo dat, bez ručního mazání.
+**Alternativa:** Seed jen do prázdné databáze — křehké, druhé spuštění by selhalo na duplicitách.
+

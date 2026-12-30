@@ -1,0 +1,15 @@
+# Local Postgres for development. Production uses Neon via Vercel.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: escro
+      POSTGRES_PASSWORD: escro
+      POSTGRES_DB: escro
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+volumes:
+  db-data:

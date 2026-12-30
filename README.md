@@ -5,9 +5,9 @@ Jednoduchá webová aplikace pro sběr údajů smluvních stran (kupujícího a 
 Dokumentace je česky, protože produkt i zadání jsou české; kód a názvy souborů anglicky.
 
 ## Demo
-- URL: [doplnit po nasazení]
-- Advokát: [e-mail] / [heslo]
-- Escro admin: [e-mail] / [heslo]
+- URL: https://escro-case-study.vercel.app
+- Advokát: `advokat@example.com` / `escro-demo`
+- Escro admin: `admin@example.com` / `escro-demo`
 
 V demu je předvyplněný jeden případ; nový případ založíte v administraci a linky pro strany zkopírujete z detailu případu.
 
@@ -19,12 +19,31 @@ V demu je předvyplněný jeden případ; nový případ založíte v administra
 - [05 — Testing](docs/05-testing.md) — otestované scénáře
 
 ## Lokální spuštění
+Potřeba Node.js 20+ a Docker (nebo vlastní Postgres, pak stačí upravit `DATABASE_URL`).
+
 ```bash
 npm install
-cp .env.example .env   # doplnit DATABASE_URL
-npm run db:push
-npm run db:seed
-npm run dev
+cp .env.example .env   # výchozí DATABASE_URL míří na lokální Docker Postgres
+npm run db:up          # spustí Postgres v Dockeru
+npm run db:push        # aplikuje schéma
+npm run db:seed        # demo uživatelé a případ (lze spouštět opakovaně)
+npm run dev            # http://localhost:3000
+```
+
+Další příkazy: `npm run build`, `npm run lint`, `npm run db:studio` (prohlížení dat v Drizzle Studio).
+
+### Nasazení
+Vercel projekt `escro-case-study`, databáze Neon (region `fra1`) připojená přes Vercel Marketplace; `DATABASE_URL` je nastavená pro prostředí Production a Preview. Lokální vývoj používá Docker Postgres z `.env`.
+
+```bash
+npx vercel deploy --prod
+```
+
+Schéma a seed proti produkci se spustí s connection stringem ze shellu, který má přednost před `.env` (pro DDL je vhodnější `DATABASE_URL_UNPOOLED` z Vercel projektu):
+
+```bash
+DATABASE_URL="postgresql://…" npm run db:push
+DATABASE_URL="postgresql://…" npm run db:seed
 ```
 
 ## Stack
