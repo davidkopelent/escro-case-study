@@ -17,7 +17,7 @@ Stav se odvozuje z vyplnění stran; na `zkontrolováno` ho ručně přepíná a
 - Strana: formulář (po krocích), potvrzení odeslání, chybová stránka neplatného nebo expirovaného linku.
 
 ## Formulář strany
-Kroky: 1) údaje o vás, 2) nemovitost a podmínky (potvrzení + doplňující otázky), 3) kontrola a odeslání. Průběžné ukládání rozepsaného formuláře, validace inline, chybové hlášky česky a konkrétně. U každého pole krátké vysvětlení, proč se údaj potřebuje.
+Podrobně `docs/specs/05-party-form.md`. Kroky: 1) úvod a potvrzení nemovitosti a podmínek (případně „Něco nesouhlasí“ s popisem), 2) kdo jste (FO / PO), 3) manžel/ka — SJM (u PO se přeskočí), 4) údaje podle role, 5) souhrn, souhlas se zpracováním a odeslání. Průběžné ukládání na server se stavem „Uloženo“, návrat přes stejný link pokračuje prvním nedokončeným krokem. Validace po opuštění pole, chybové hlášky česky a konkrétně u pole. U polí, kde nemusí být jasné proč, krátká nápověda „Proč to potřebujeme“. Povinná jsou všechna pole kromě označených „nepovinné“.
 
 ### Obě strany
 - Typ osoby (fyzická / právnická) — přepínač mění další pole.
@@ -31,8 +31,7 @@ Kroky: 1) údaje o vás, 2) nemovitost a podmínky (potvrzení + doplňující o
 Formulář obou stran obsahuje otázku na společné jmění manželů — u kupujícího „Kupujete nemovitost do společného jmění manželů?“, u prodávajícího „Je nemovitost ve společném jmění manželů?“. Při odpovědi ano se zobrazí identifikační pole pro manžela/manželku (jméno a příjmení, datum narození, adresa trvalého pobytu přes RÚIAN, e-mail, telefon). Ostatní údaje (bankovní účet, doplňující otázky) se nezdvojují. V administraci se manžel/manželka zobrazí jako druhá osoba u téže strany. Datově jde o vnořený objekt `spouse` v datech strany.
 
 ### Prodávající navíc
-- Prohlášení o právních vadách (zástavy, věcná břemena, exekuce, nájemní vztahy) — strukturované odpovědi, ne volný text.
-- Stávající hypotéka / zástava na nemovitosti.
+- Prohlášení o právních vadách — ano/ne u zástavního práva (hypotéky), věcných břemen, exekuce a nájmu, s nepovinnou poznámkou.
 - PENB: potvrzení, že průkaz energetické náročnosti existuje.
 - Navrhovaný termín předání nemovitosti.
 
@@ -41,7 +40,7 @@ Formulář obou stran obsahuje otázku na společné jmění manželů — u kup
 - Termín složení peněz do úschovy.
 
 ### Validace
-Povinná pole podle typu osoby a role; IČO 8 číslic s kontrolním součtem; bankovní účet ve formátu českého účtu s validací modulo 11; e-mail a telefon formát; datum narození v minulosti; kupní cena kladné číslo. Server validuje stejně jako klient (sdílené Zod schéma).
+Povinná pole podle typu osoby a role; IČO 8 číslic s kontrolním součtem; bankovní účet ve formátu českého účtu (předčíslí-číslo/kód banky) s validací modulo 11, případně IBAN (mod 97); e-mail a telefon formát; datum narození platné a strana plnoletá; termín předání a složení do úschovy ne v minulosti. Server validuje stejně jako klient (sdílené Zod schéma).
 
 ## Administrace
 - Seznam případů: stav, typ a adresa nemovitosti, strany, advokát, datum založení; filtr podle stavu.

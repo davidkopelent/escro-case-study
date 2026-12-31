@@ -123,7 +123,7 @@ Login nemá omezení počtu pokusů ani CSRF token navíc (Server Actions kontro
 
 ## Vlastnictví nemovitosti podle listu vlastnictví
 **Rozhodnutí:** K označení nemovitosti přibylo povinné pole vlastnictví: výlučné, společné jmění manželů (SJM), podílové spoluvlastnictví. Ukládá se v `cases.property.ownership`.
-**Proč:** U SJM musí nemovitost prodat oba manželé; detail případu zvýrazní nesrovnalost, když prodávající ve formuláři neuvede manžela/manželku (projeví se s formulářem strany, `docs/specs/04-party-form.md`). Údaj advokát zná z LV.
+**Proč:** U SJM musí nemovitost prodat oba manželé; detail případu zvýrazní nesrovnalost, když prodávající ve formuláři neuvede manžela/manželku (formulář strany ukládá manžela/manželku jako `data.spouse`, `docs/specs/05-party-form.md`). Údaj advokát zná z LV.
 **Alternativa:** Zjišťovat jen z formuláře strany — strana by mohla SJM opomenout a advokát by neměl s čím porovnat.
 
 ## Lhůta pro úhradu jako datum
@@ -161,3 +161,23 @@ Login nemá omezení počtu pokusů ani CSRF token navíc (Server Actions kontro
 **Rozhodnutí:** Na šířce od 1024 px jsou časté otázky vpravo vedle časové osy, tlačítko „Založit případ“ pod osou. Na užších obrazovkách je pořadí osa → otázky → tlačítko, jak říká spec. Otázky jsou rozbalovací (`<details>`), bez nové závislosti.
 **Proč:** Spec chce osu i otázky pod sebou a zároveň celou stránku na desktopu bez scrollování. Pod sebou má stránka 933 px, takže se nevejde ani do 1440 × 900; vedle sebe se vejde i do 1280 × 800.
 **Alternativa:** Zmenšit mezery a písmo pod pravidla design tokenů, nebo otázky přesunout na samostatnou stránku.
+
+## Formulář strany: rozpracované údaje ve sloupci `draft`
+**Rozhodnutí:** Rozpracované hodnoty formuláře se ukládají do nového nullable sloupce `parties.draft` (ploché hodnoty polí); `parties.data` obsahuje až odeslaná, strukturovaná data (`PartyData`). Po odeslání se `draft` vymaže. Návrat přes link pokračuje prvním krokem, který ještě není kompletní; krok se zvlášť neukládá.
+**Proč:** Admin a kontrola SJM čtou jen odeslaná data, takže v `data` nesmí být polovyplněný koncept jiného tvaru. Odvozený krok je vždy konzistentní s uloženými údaji a nepotřebuje další sloupec. Přidání nullable sloupce je nedestruktivní (`db:push`).
+**Alternativa:** Draft v `data` s příznakem, nebo uložený číslo kroku — míchá dva tvary dat, resp. může ukazovat na krok, který po změně odpovědí neexistuje (PO bez kroku SJM).
+
+## Formulář strany: průběžné ukládání a audit log
+**Rozhodnutí:** Draft se ukládá 0,8 s po poslední změně, po opuštění pole a při přechodu mezi kroky; požadavky jdou za sebou, takže starší nikdy nepřepíše novější. Do audit logu se zapisuje jen první uložení („Zahájeno vyplňování formuláře“) a odeslání („Odeslány údaje“), ne každé uložení draftu. Detail audit záznamu obsahuje stranu a příznaky (nesrovnalost, manžel/ka), žádné osobní údaje.
+**Proč:** Draft není údaj případu, dokud ho strana neodešle; zápis každého stisku klávesy by audit log zahltil a ukládal osobní údaje mimo `parties`.
+
+## Formulář strany: detaily validace a obsahu
+**Rozhodnutí:**
+- Plnoletost se kontroluje u strany, u manžela/manželky jen platné datum v minulosti (uzavřením manželství se nabývá svéprávnosti i před 18. rokem).
+- PENB jako otázka ano/ne („Máte průkaz…?“) místo zaškrtnutí potvrzení, aby strana mohla pravdivě odpovědět i „ne“; advokát pak poradí.
+- Termín předání (prodávající) a složení do úschovy (kupující) nesmí být v minulosti; s lhůtou pro úhradu se termín složení jen zobrazí jako nápověda, nevynucuje se.
+- Adresy se zatím zadávají ručně a ukládají jako neověřené (`ruianCode: null, verified: false`); pole je samostatná komponenta `AddressField`, kterou RÚIAN autocomplete nahradí bez změny kroků.
+- Telefon se ukládá bez mezer (+420777123456), IBAN velkými písmeny bez mezer.
+- Odkaz zrušeného případu ukazuje stejnou obrazovku jako neplatný odkaz („neplatný, nebo ho advokát zrušil“); expirovaný odkaz má vlastní obrazovku a rozpracované údaje zůstanou pro nový odkaz.
+- Souhlas se zpracováním údajů se ukládá jako čas (`consentAt`) v odeslaných datech.
+**Proč:** Odpovídá právní praxi a zadání (laik vyplňuje jednou, co neví, doplní advokát) bez přidání polí nad rámec specu.

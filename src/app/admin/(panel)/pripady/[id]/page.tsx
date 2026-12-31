@@ -20,7 +20,11 @@ import {
   partySideLabels,
   propertyTypeLabels,
 } from "@/lib/labels";
+import { partySide, type CaseStatus, type PartySide } from "@/db/schema";
 import { PartyLinkControls } from "./party-link";
+
+const isPartySide = (value: unknown): value is PartySide =>
+  typeof value === "string" && (partySide.enumValues as readonly string[]).includes(value);
 
 export const metadata: Metadata = { title: "Případ — Escro" };
 
@@ -141,15 +145,28 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
         <h2 className="text-lg font-semibold">Historie změn</h2>
         <ol className="flex flex-col gap-1.5 text-sm">
           {found.auditLog.map((entry) => {
-            const side = typeof entry.detail.side === "string" ? entry.detail.side : null;
+            const side = isPartySide(entry.detail.side) ? entry.detail.side : null;
+            const to = entry.detail.to;
+            // Without a user, the action came from a party's link, or the app changed the status after a submission.
+            const actor =
+              entry.user?.name ??
+              (entry.action === "case.status_changed"
+                ? "automaticky"
+                : side
+                  ? `${partySideLabels[side]} přes odkaz`
+                  : "strana přes odkaz");
             return (
               <li key={entry.id} className="flex flex-wrap gap-x-2">
                 <span className="text-muted-foreground">{formatDateTime(entry.createdAt)}</span>
                 <span>
                   {auditActionLabels[entry.action] ?? entry.action}
-                  {side && side in partySideGenitive && ` pro ${partySideGenitive[side as keyof typeof partySideGenitive]}`}
+                  {entry.user && side && ` pro ${partySideGenitive[side]}`}
+                  {entry.action === "case.status_changed" &&
+                    typeof to === "string" &&
+                    to in caseStatusLabels &&
+                    `: ${caseStatusLabels[to as CaseStatus]}`}
                 </span>
-                <span className="text-muted-foreground">· {entry.user?.name ?? "strana přes odkaz"}</span>
+                <span className="text-muted-foreground">· {actor}</span>
               </li>
             );
           })}

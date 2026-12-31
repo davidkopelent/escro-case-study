@@ -1,11 +1,23 @@
 // Case data access. Every read and write goes through these functions so the role rules
 // live in one place: `lawyer` sees only own cases, `escro_admin` sees all.
-import { and, count, desc, eq, gt, ne, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { auditLog, cases, parties, users, type CaseStatus, type Party, type PartySide } from "@/db/schema";
+import {
+  auditLog,
+  cases,
+  parties,
+  users,
+  type CaseStatus,
+  type Party,
+  type PartySide,
+  type Property,
+  type PropertyType,
+  type Terms,
+} from "@/db/schema";
 import type { SessionUser } from "./auth";
 import { generateToken, hashToken, PARTY_LINK_TTL_MS, partyLinkPath } from "./tokens";
+import type { PartyData } from "./validation/party";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -18,7 +30,14 @@ export async function listCases(user: SessionUser, status?: CaseStatus) {
     where: and(visibleTo(user), status ? eq(cases.status, status) : undefined),
     with: {
       lawyer: { columns: { name: true } },
-      parties: { columns: { side: true, email: true, submittedAt: true, tokenExpiresAt: true } },
+      parties: {
+        columns: {
+          side: true,
+          email: true,
+          submittedAt: true,
+          tokenExpiresAt: true,
+        },
+      },
     },
     orderBy: desc(cases.createdAt),
   });
@@ -31,7 +50,13 @@ export async function countCasesByStatus(user: SessionUser): Promise<Record<Case
     .from(cases)
     .where(visibleTo(user))
     .groupBy(cases.status);
-  const counts: Record<CaseStatus, number> = { created: 0, waiting_parties: 0, filled: 0, reviewed: 0, cancelled: 0 };
+  const counts: Record<CaseStatus, number> = {
+    created: 0,
+    waiting_parties: 0,
+    filled: 0,
+    reviewed: 0,
+    cancelled: 0,
+  };
   for (const row of rows) counts[row.status] = row.n;
   return counts;
 }
@@ -95,27 +120,164 @@ export async function revokePartyLink(tx: Tx, caseId: string, side: PartySide, u
   await tx.insert(auditLog).values({ caseId, userId, action: "party.link_revoked", detail: { side } });
 }
 
-/** Looks up a party by its link token. Null when the token is unknown, expired or the case is cancelled. */
-export async function findPartyByToken(token: string) {
+export type PartyLink =
+  | { state: "invalid" }
+  | { state: "expired" }
+  | { state: "submitted"; side: PartySide; lawyerName: string }
+  | {
+      state: "active";
+      partyId: string;
+      caseId: string;
+      side: PartySide;
+      draft: Record<string, string> | null;
+      propertyType: PropertyType;
+      property: Property;
+      terms: Terms;
+      lawyerName: string;
+    };
+
+/**
+ * Resolves a party link token. Unknown and revoked tokens (revocation clears the hash) and cancelled cases
+ * are "invalid"; a submitted form stays reachable so the party sees the confirmation instead of the form.
+ * Only the party's own row is read, never the other side's.
+ */
+export async function resolvePartyLink(token: string): Promise<PartyLink> {
+  if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return { state: "invalid" };
+
   const [row] = await db
-    .select({ side: parties.side, submittedAt: parties.submittedAt })
+    .select({
+      partyId: parties.id,
+      side: parties.side,
+      submittedAt: parties.submittedAt,
+      draft: parties.draft,
+      // Compared in SQL so the check uses the database clock.
+      active: sql<boolean>`${parties.tokenExpiresAt} > now()`,
+      caseId: cases.id,
+      status: cases.status,
+      propertyType: cases.propertyType,
+      property: cases.property,
+      terms: cases.terms,
+      lawyerName: users.name,
+    })
     .from(parties)
     .innerJoin(cases, eq(parties.caseId, cases.id))
-    .where(
-      and(
-        eq(parties.tokenHash, hashToken(token)),
-        gt(parties.tokenExpiresAt, sql`now()`),
-        ne(cases.status, "cancelled"),
-      ),
-    )
+    .innerJoin(users, eq(cases.lawyerId, users.id))
+    .where(eq(parties.tokenHash, hashToken(token)))
     .limit(1);
 
-  return row ?? null;
+  if (!row || row.status === "cancelled") return { state: "invalid" };
+  if (row.submittedAt) return { state: "submitted", side: row.side, lawyerName: row.lawyerName };
+  if (!row.active) return { state: "expired" };
+  return {
+    state: "active",
+    partyId: row.partyId,
+    caseId: row.caseId,
+    side: row.side,
+    draft: row.draft,
+    propertyType: row.propertyType,
+    property: row.property,
+    terms: row.terms,
+    lawyerName: row.lawyerName,
+  };
+}
+
+/** Conditions under which a token may still change the party's row (re-checked inside every write). */
+function writableByToken(token: string) {
+  return and(
+    eq(parties.tokenHash, hashToken(token)),
+    gt(parties.tokenExpiresAt, sql`now()`),
+    isNull(parties.submittedAt),
+  );
+}
+
+export type DraftSaveResult = "saved" | Exclude<PartyLink["state"], "active">;
+
+/** Autosaves the party's flat form values. The first save is recorded in the audit log, later ones are not. */
+export async function savePartyDraft(token: string, draft: Record<string, string>): Promise<DraftSaveResult> {
+  const link = await resolvePartyLink(token);
+  if (link.state !== "active") return link.state;
+
+  const [saved] = await db.transaction(async (tx) => {
+    const rows = await tx
+      .update(parties)
+      .set({ draft })
+      .where(and(eq(parties.id, link.partyId), writableByToken(token)))
+      .returning({ id: parties.id });
+    if (rows.length > 0 && link.draft === null) {
+      await tx.insert(auditLog).values({
+        caseId: link.caseId,
+        action: "party.form_started",
+        detail: { side: link.side },
+      });
+    }
+    return rows;
+  });
+  if (saved) return "saved";
+
+  // Revoked, expired or submitted between the lookup and the write.
+  const now = await resolvePartyLink(token);
+  return now.state === "active" ? "invalid" : now.state;
+}
+
+export type SubmitResult = "submitted" | "duplicate" | "invalid" | "expired";
+
+/**
+ * Stores the submitted data once. A second submission (double click, second tab) is refused as "duplicate".
+ * When both parties have submitted, the case moves to `filled`.
+ */
+export async function submitPartyForm(token: string, data: PartyData): Promise<SubmitResult> {
+  const link = await resolvePartyLink(token);
+  if (link.state === "submitted") return "duplicate";
+  if (link.state !== "active") return link.state;
+
+  return db.transaction(async (tx) => {
+    // Lock the case so two parties submitting at the same moment cannot both miss the status change.
+    const [current] = await tx
+      .select({ status: cases.status })
+      .from(cases)
+      .where(eq(cases.id, link.caseId))
+      .for("update");
+    if (!current || current.status === "cancelled") return "invalid";
+
+    const updated = await tx
+      .update(parties)
+      .set({ data, draft: null, submittedAt: sql`now()` })
+      .where(and(eq(parties.id, link.partyId), writableByToken(token)))
+      .returning({ id: parties.id });
+    if (updated.length === 0) {
+      const now = await resolvePartyLink(token);
+      return now.state === "submitted" ? "duplicate" : now.state === "expired" ? "expired" : "invalid";
+    }
+
+    await tx.insert(auditLog).values({
+      caseId: link.caseId,
+      action: "party.submitted",
+      detail: {
+        side: link.side,
+        discrepancy: data.confirmation.status === "discrepancy",
+        spouse: Boolean(data.spouse),
+      },
+    });
+
+    const [{ submitted }] = await tx
+      .select({ submitted: count(parties.submittedAt) })
+      .from(parties)
+      .where(eq(parties.caseId, link.caseId));
+    if (submitted === 2 && (current.status === "created" || current.status === "waiting_parties")) {
+      await tx.update(cases).set({ status: "filled" }).where(eq(cases.id, link.caseId));
+      await tx.insert(auditLog).values({
+        caseId: link.caseId,
+        action: "case.status_changed",
+        detail: { from: current.status, to: "filled" },
+      });
+    }
+    return "submitted";
+  });
 }
 
 /**
  * SJM check: when the property is in community property (SJM), the seller's submitted form must name
- * the spouse, because both spouses have to sell. Only meaningful once the party form exists (docs/specs/04-party-form.md).
+ * the spouse, because both spouses have to sell.
  */
 export function sellerSpouseMissing(
   property: { ownership?: string },

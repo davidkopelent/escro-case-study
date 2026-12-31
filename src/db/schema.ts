@@ -101,8 +101,10 @@ export const parties = pgTable("parties", {
   tokenHash: text("token_hash").unique(),
   tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
   submittedAt: timestamp("submitted_at", { withTimezone: true }),
-  // Shape is defined by the party form Zod schema (docs/specs/04-party-form.md), incl. nested `spouse`.
+  // Submitted data; shape is `PartyData` in src/lib/validation/party.ts, incl. nested `spouse`. Empty until submitted.
   data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+  // Flat form values autosaved while the party fills the form; cleared on submission.
+  draft: jsonb("draft").$type<Record<string, string>>(),
   // A unique index rather than a unique constraint: drizzle-kit 0.31 does not read composite
   // unique constraints back from Postgres 18 and would offer to truncate the table on every push.
 }, (t) => [uniqueIndex("parties_case_side_idx").on(t.caseId, t.side)]);

@@ -1,34 +1,36 @@
 import type { Metadata } from "next";
 import { Brand } from "@/components/brand";
-import { findPartyByToken } from "@/lib/cases";
-import { partySideGenitive } from "@/lib/labels";
+import { resolvePartyLink } from "@/lib/cases";
+import { PartyForm } from "./party-form";
+import { ExpiredScreen, InvalidScreen, SubmittedScreen } from "./screens";
 
 export const metadata: Metadata = {
-  title: "Formulář smluvní strany — Escro",
+  title: "Údaje pro kupní smlouvu — Escro",
   robots: { index: false, follow: false },
 };
 
-// Spec 02 only verifies the token; the party form itself comes with docs/specs/04-party-form.md.
 export default async function PartyFormPage({ params }: PageProps<"/formular/[token]">) {
   const { token } = await params;
-  const party = await findPartyByToken(token);
+  const link = await resolvePartyLink(token);
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-4 px-4 py-16">
-      <Brand />
-      {party ? (
-        <>
-          <h1 className="text-2xl font-semibold tracking-tight">Odkaz je platný</h1>
-          <p className="text-muted-foreground">
-            Formulář pro {partySideGenitive[party.side]} zde brzy bude k dispozici.
-          </p>
-        </>
+    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-4 py-6 sm:py-10">
+      {link.state === "active" ? (
+        <PartyForm
+          token={token}
+          side={link.side}
+          lawyerName={link.lawyerName}
+          propertyType={link.propertyType}
+          property={link.property}
+          terms={link.terms}
+          initialValues={link.draft ?? {}}
+        />
       ) : (
         <>
-          <h1 className="text-2xl font-semibold tracking-tight">Odkaz není platný</h1>
-          <p className="text-muted-foreground">
-            Odkaz je neplatný, vypršel, nebo byl zrušen. Požádejte advokáta, který vám ho poslal, o nový odkaz.
-          </p>
+          <Brand />
+          {link.state === "submitted" && <SubmittedScreen lawyerName={link.lawyerName} />}
+          {link.state === "expired" && <ExpiredScreen />}
+          {link.state === "invalid" && <InvalidScreen />}
         </>
       )}
     </main>
