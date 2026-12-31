@@ -63,12 +63,15 @@ export default async function CasesPage({ searchParams }: PageProps<"/admin/prip
             </>
           ) : (
             <>
-              <p className="font-medium">Zatím tu nejsou žádné případy.</p>
+              <p className="font-medium">Zatím žádné případy — založte první.</p>
               <p className="mt-1 text-sm text-muted-foreground">
                 Založte první případ a pošlete stranám odkazy k vyplnění údajů.
               </p>
               <Link href="/admin/pripady/novy" className={cn(buttonVariants({ variant: "outline" }), "mt-2")}>
                 Založit první případ
+              </Link>
+              <Link href="/admin/jak-to-funguje" className="text-sm text-accent underline underline-offset-4">
+                Jak to funguje?
               </Link>
             </>
           )}

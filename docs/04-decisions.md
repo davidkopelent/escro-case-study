@@ -156,3 +156,8 @@ Login nemá omezení počtu pokusů ani CSRF token navíc (Server Actions kontro
 **Proč:** Aplikace má vypadat jako součást Escra; všechny barvy přes sémantické tokeny podle `AGENTS.md`. Kontrast všech badge ověřen na vykreslené stránce (nejnižší 4,94:1).
 **Alternativa:** Ponechat výchozí černobílý shadcn vzhled — generický, neodpovídá značce.
 
+
+## Jak to funguje: časté otázky na desktopu vedle osy
+**Rozhodnutí:** Na šířce od 1024 px jsou časté otázky vpravo vedle časové osy, tlačítko „Založit případ“ pod osou. Na užších obrazovkách je pořadí osa → otázky → tlačítko, jak říká spec. Otázky jsou rozbalovací (`<details>`), bez nové závislosti.
+**Proč:** Spec chce osu i otázky pod sebou a zároveň celou stránku na desktopu bez scrollování. Pod sebou má stránka 933 px, takže se nevejde ani do 1440 × 900; vedle sebe se vejde i do 1280 × 800.
+**Alternativa:** Zmenšit mezery a písmo pod pravidla design tokenů, nebo otázky přesunout na samostatnou stránku.

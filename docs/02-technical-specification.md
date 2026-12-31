@@ -13,7 +13,7 @@
 Stav se odvozuje z vyplnění stran; na `zkontrolováno` ho ručně přepíná advokát. U každé strany se zvlášť eviduje: link vygenerován, formulář rozepsán, odesláno.
 
 ## Obrazovky
-- Admin: přihlášení, seznam případů (stav, strany, advokát, datum, filtr podle stavu), založení případu, detail případu.
+- Admin: přihlášení, seznam případů (stav, strany, advokát, datum, filtr podle stavu), založení případu, detail případu, nápověda „Jak to funguje“ (`/admin/jak-to-funguje`: pět kroků flow a časté otázky, odkaz z hlavičky a z prázdného seznamu).
 - Strana: formulář (po krocích), potvrzení odeslání, chybová stránka neplatného nebo expirovaného linku.
 
 ## Formulář strany
