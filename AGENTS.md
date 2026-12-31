@@ -33,6 +33,51 @@ Když je specifikace v rozporu s tímto souborem, platí specifikace a rozpor na
 - Každá změna údajů a stavu případu se zapisuje do audit logu.
 - Adresa z RÚIAN se ukládá jako kód adresního místa + snapshot textu + čas ověření. Když RÚIAN adresu nenajde, formulář povolí ruční zadání s příznakem neověřeno.
 
+## UI/UX pravidla
+
+Produkt je právní nástroj. Cíl vzhledu je důvěryhodnost a přehlednost, ne originalita. Když váháš mezi efektním a jednoduchým, zvol jednoduché.
+
+### Design systém
+- Stavěj obrazovky ze shadcn/ui komponent (`components/ui`). Než napíšeš vlastní markup, ověř, že komponenta neexistuje.
+- Barvy jen přes sémantické tokeny (`bg-background`, `text-muted-foreground`, `bg-primary`). Nikdy hex hodnoty ani paletové třídy typu `bg-blue-500` v komponentách obrazovek.
+- Jedna akcentní barva, neutrální pozadí. Žádné gradienty, dekorativní tvary ani stock ilustrace.
+- Typografie: jeden font (Inter nebo Geist), max 3 velikosti textu na obrazovku, nadpisy krátké a věcné.
+- Mezery na 4px škále (4/8/16/24/32). Karty s jemným ohraničením, stíny jen výjimečně.
+- Stav případu vždy jako `Badge` s variantou podle stavu, nikdy jako barevný text.
+
+### Akce a hierarchie
+- Jedna primární (plná) akce na obrazovku. Ostatní akce `outline` nebo `ghost`.
+- Destruktivní akce (revokace linku, zrušení případu) vyžadují potvrzení dialogem a jsou vizuálně odlišené.
+- Každá obrazovka má jeden jasný účel a nadpis, který ho pojmenuje.
+
+### Formulář strany (laici, vyplňují jednou)
+- Mobil-first: velké dotykové cíle (min. 44 px), jeden sloupec, žádné horizontální scrollování.
+- Kroky s indikátorem postupu („Krok 1 ze 3“), jeden úkol na krok.
+- U polí, kde nemusí být jasné proč, krátká nápověda („Proč to potřebujeme“).
+- Validace po opuštění pole, chybové hlášky konkrétní a česky („IČO musí mít 8 číslic“, ne „Neplatná hodnota“).
+- Průběžné ukládání s viditelným stavem „Uloženo“.
+- Souhrn před odesláním, po odeslání jasné potvrzení s informací, co se stane dál.
+
+### Admin (pracovní nástroj advokáta)
+- Hustší layout než formulář strany: tabulky, kompaktní řádky, filtry podle stavu.
+- Detail případu: obě strany vedle sebe (na mobilu pod sebou), nesrovnalosti a chybějící údaje zvýrazněné.
+- Časté akce (kopírovat link, označit zkontrolováno) na jedno kliknutí, bez mezikroků.
+- Prázdné stavy vždy s pokynem, co dál („Zatím žádné případy — založte první“).
+
+### Texty a formáty
+- Celé UI česky, bez chyb, vykání. Žádné anglické zbytky ani placeholder texty.
+- Čísla, měna a data v českém formátu (1 250 000 Kč, 31. 12. 2026). Částky vždy s měnou.
+- Tlačítka pojmenovaná slovesem a výsledkem („Odeslat údaje“, ne „OK“).
+
+### Přístupnost a stavy
+- Kontrast textu min. WCAG AA, focus stavy viditelné, formulář ovladatelný klávesnicí.
+- Každá asynchronní akce má loading stav a ošetřenou chybu s možností opakování.
+- Nikdy nenechávej uživatele hádat, jestli se akce povedla — vždy zpětná vazba.
+
+### Kontrola
+- Po dokončení obrazovky ji ověř na mobilní i desktopové šířce.
+- Když obrazovka vypadá jako generická AI šablona (gradient, tři ikonky v řadě, dekorativní nadpisy), zjednoduš ji.
+
 ## Práce na úkolech
 - Implementuj po malých krocích podle specifikace a specifikací v `docs/specs/`; po každém kroku řekni, jak ho ověřit.
 - Neměň rozsah ani pole formulářů bez záznamu rozhodnutí v `docs/04-decisions.md`.
