@@ -211,3 +211,13 @@ Login nemá omezení počtu pokusů ani CSRF token navíc (Server Actions kontro
 **Proč:** Ověřená adresa jde do smlouvy a návrhu na vklad; příznak „ověřeno“ proto nesmí jít nastavit z prohlížeče. Spec požaduje, aby nedostupnost ČÚZK formulář nikdy nezablokovala. Cache šetří veřejnou službu a zrychlí opakované dotazy.
 **Alternativa:** Volat ČÚZK přímo z prohlížeče — bez timeoutu a cache, závislost klienta na cizí službě a CORS; nebo věřit kódu z prohlížeče — šlo by podvrhnout ověřenou adresu.
 **Známé omezení:** Demo případy ze seedu mají adresy zadané ručně, proto se zobrazují jako neověřené.
+
+## Detail případu: akční pruh a jedna akce s odkazem na stranu
+**Rozhodnutí:**
+- Akční pruh odvozuje další krok ze stavu případu a stavu odkazů: strany bez platného odkazu → „Vygenerovat odkazy pro obě strany“ (nebo pro jednu stranu); všechny odkazy platné → „Čeká se na …“ bez tlačítka; vyplněno → „Označit jako zkontrolováno“ (jen advokát případu, Escro admin vidí, kdo kontrolu provede); zkontrolováno a zrušeno bez akce.
+- Hromadné generování vytvoří odkaz jen stranám bez platného odkazu, které ještě neodeslaly. Platný odkaz nepřepisuje, aby nepřestal fungovat odkaz, který strana možná už má.
+- Karta strany má jednu akci podle stavu: bez odkazu nebo po expiraci „Vygenerovat odkaz“; odkaz vytvořený na této stránce „Kopírovat“; platný, ale už nezobrazitelný odkaz (ukládáme jen hash) „Zrušit odkaz“; odesláno „Otevřít formulář k opravě“. Samostatné „Vygenerovat nový odkaz“ pro platný odkaz odpadlo — stejného výsledku se dosáhne zrušením a novým vygenerováním.
+- Nahlášená nesrovnalost je jen v upozorněních nahoře, ne podruhé v kartě strany. Mezi upozornění přibyla neověřená adresa nemovitosti.
+- Přechod Založeno → Čeká na strany při prvním odkazu se nově zapisuje do audit logu (dřív se stav měnil bez záznamu).
+**Proč:** Advokát na detail chodí zjistit stav a další krok; stejně velké karty dávaly všemu stejnou váhu. Jedna akce na kartu a jedna primární akce na stránku odpovídají pravidlům v AGENTS.md.
+**Alternativa:** Ponechat u platného odkazu dvě tlačítka (nový odkaz + zrušit) — víc možností, ale karta přestává být kompaktní a akce se překrývají.

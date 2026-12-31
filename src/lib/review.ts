@@ -107,6 +107,16 @@ export function caseWarnings(property: Property, terms: Terms, parties: PartyRow
     }
   }
 
+  if (!property.address.verified) {
+    warnings.push({
+      id: "property-unverified",
+      side: null,
+      title: "Nemovitost: neověřená adresa",
+      detail: "Adresa nemovitosti je zadaná ručně, bez ověření v RÚIAN. Zkontrolujte ji podle listu vlastnictví.",
+      tone: "info",
+    });
+  }
+
   for (const [side, data] of [
     ["seller", seller],
     ["buyer", buyer],

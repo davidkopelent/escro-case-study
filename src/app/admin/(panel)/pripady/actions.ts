@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { auditLog, cases, parties, partySide, users, type PartySide } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
-import { getCaseForUser, issuePartyLink, reopenPartyForm, revokePartyLink } from "@/lib/cases";
+import { getCaseForUser, issuePartyLink, linkState, reopenPartyForm, revokePartyLink } from "@/lib/cases";
 import { caseWarnings } from "@/lib/review";
 import { verifyAddress } from "@/lib/ruian";
 import { caseFormSchema, formDataToObject, toCaseRecord, toFieldErrors, type FieldErrors } from "@/lib/validation/case";
@@ -88,6 +88,17 @@ async function loadEditableCase(caseId: string, side: PartySide) {
   return { user, found } as const;
 }
 
+/** The first link sent out moves the case from "created" to "waiting_parties" (audited like every status change). */
+async function startWaiting(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], caseId: string, userId: string) {
+  await tx.update(cases).set({ status: "waiting_parties" }).where(eq(cases.id, caseId));
+  await tx.insert(auditLog).values({
+    caseId,
+    userId,
+    action: "case.status_changed",
+    detail: { from: "created", to: "waiting_parties" },
+  });
+}
+
 export async function regenerateLink(caseId: string, side: PartySide): Promise<LinkActionState> {
   const loaded = await loadEditableCase(caseId, side);
   if (loaded.error !== undefined) return { status: "error", message: loaded.error };
@@ -98,14 +109,43 @@ export async function regenerateLink(caseId: string, side: PartySide): Promise<L
     // A new link for a party that already submitted reopens its form, so it can correct the data.
     if (party?.submittedAt) await reopenPartyForm(tx, caseId, party, found.status, user.id);
     const issued = await issuePartyLink(tx, caseId, side, user.id);
-    if (found.status === "created") {
-      await tx.update(cases).set({ status: "waiting_parties" }).where(eq(cases.id, caseId));
-    }
+    if (found.status === "created") await startWaiting(tx, caseId, user.id);
     return issued;
   });
 
   revalidatePath(`/admin/pripady/${caseId}`);
   return { status: "issued", link };
+}
+
+export type LinksActionState =
+  { status: "idle" } | { status: "error"; message: string } | { status: "issued"; links: IssuedLink[] };
+
+/**
+ * Generates links in one go for every party that has none (or an expired one) and has not submitted yet.
+ * Parties with a valid link keep it: replacing it here would silently break a link the party may already have.
+ */
+export async function issueMissingLinks(caseId: string): Promise<LinksActionState> {
+  const user = await requireUser();
+  const found = await getCaseForUser(user, caseId);
+  if (!found) return { status: "error", message: "Případ nebyl nalezen." };
+  if (found.status === "cancelled") return { status: "error", message: "Případ je zrušený, odkazy nelze měnit." };
+
+  const missing = found.parties.filter((p) => ["none", "expired"].includes(linkState(p))).map((p) => p.side);
+  if (missing.length === 0) {
+    return { status: "error", message: "Strany už mají platný odkaz nebo odeslaly údaje. Obnovte stránku." };
+  }
+
+  const links = await db.transaction(async (tx) => {
+    const issued: IssuedLink[] = [];
+    for (const side of missing.toSorted((a) => (a === "seller" ? -1 : 1))) {
+      issued.push(await issuePartyLink(tx, caseId, side, user.id));
+    }
+    if (found.status === "created") await startWaiting(tx, caseId, user.id);
+    return issued;
+  });
+
+  revalidatePath(`/admin/pripady/${caseId}`);
+  return { status: "issued", links };
 }
 
 export async function revokeLink(caseId: string, side: PartySide): Promise<LinkActionState> {

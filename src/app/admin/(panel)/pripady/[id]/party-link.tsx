@@ -14,124 +14,115 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import type { PartySide } from "@/db/schema";
-import { formatDateTime, partySideGenitive } from "@/lib/labels";
-import { regenerateLink, revokeLink, type LinkActionState } from "../actions";
+import type { LinkState } from "@/lib/cases";
+import { partySideGenitive } from "@/lib/labels";
+import { regenerateLink, revokeLink } from "../actions";
+import { useIssuedLinks } from "./issued-links";
 
-type Confirm = "regenerate" | "revoke" | null;
+type Confirm = "reopen" | "revoke" | null;
 
-export function PartyLinkControls({
+/**
+ * The one link action a party card offers, by state: generate a link (none or expired), copy it (generated on this
+ * page), revoke it (valid, but no longer shown) or reopen a submitted form for corrections.
+ */
+export function PartyLinkAction({
   caseId,
   side,
-  hasActiveLink,
-  submitted,
+  link,
   disabled,
 }: {
   caseId: string;
   side: PartySide;
-  /** A valid, unexpired link exists (it cannot be shown again, only replaced). */
-  hasActiveLink: boolean;
-  /** The party already submitted: a new link reopens its form for corrections. */
-  submitted: boolean;
+  link: LinkState;
   disabled: boolean;
 }) {
-  const [state, setState] = useState<LinkActionState>({ status: "idle" });
+  const { links, add, remove } = useIssuedLinks();
+  const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
+  const [revoked, setRevoked] = useState(false);
   const [pending, startTransition] = useTransition();
   const who = partySideGenitive[side];
+  const issued = links[side];
 
-  function run(action: typeof regenerateLink) {
+  function run(action: "issue" | "revoke") {
     setConfirm(null);
+    setError(null);
+    setRevoked(false);
     startTransition(async () => {
       try {
-        setState(await action(caseId, side));
+        const result = action === "revoke" ? await revokeLink(caseId, side) : await regenerateLink(caseId, side);
+        if (result.status === "issued") add([result.link]);
+        else if (result.status === "revoked") {
+          remove(side);
+          setRevoked(true);
+        } else if (result.status === "error") setError(result.message);
       } catch {
-        setState({ status: "error", message: "Akce se nepovedla. Zkontrolujte připojení a zkuste to znovu." });
+        setError("Akce se nepovedla. Zkontrolujte připojení a zkuste to znovu.");
       }
     });
   }
 
-  return (
-    <div className="flex flex-col gap-3">
-      {state.status === "issued" ? (
-        <div className="flex flex-col gap-1.5">
-          <CopyLink id={`link-${side}`} path={state.link.path} label={`Odkaz pro ${who}`} />
-          <p role="status" className="text-xs text-muted-foreground">
-            Nový odkaz pro {who} platí do {formatDateTime(state.link.expiresAt)}. Zkopírujte ho a pošlete straně — po
-            opuštění stránky už ho znovu nezobrazíme. Případný předchozí odkaz přestal platit.
-          </p>
-        </div>
-      ) : hasActiveLink ? (
-        <p className="text-sm text-muted-foreground">
-          Platný odkaz z bezpečnostních důvodů nelze znovu zobrazit — ukládáme jen jeho otisk. Pokud ho potřebujete
-          poslat znovu, vygenerujte nový; dosavadní tím přestane platit.
-        </p>
-      ) : null}
+  if (disabled) return null;
 
-      {state.status === "revoked" && (
-        <p role="status" className="rounded-md bg-secondary p-3 text-sm">
+  return (
+    <div className="flex flex-col gap-2">
+      {issued && link === "active" ? (
+        // The expiry is already in the card header.
+        <CopyLink id={`link-${side}`} path={issued.path} label={`Odkaz pro ${who}`} />
+      ) : (
+        <div>
+          {link === "active" ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={pending}
+              onClick={() => setConfirm("revoke")}
+            >
+              {pending ? "Pracuji…" : "Zrušit odkaz"}
+            </Button>
+          ) : link === "submitted" ? (
+            <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => setConfirm("reopen")}>
+              {pending ? "Pracuji…" : "Otevřít formulář k opravě"}
+            </Button>
+          ) : (
+            <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run("issue")}>
+              {pending ? "Generuji…" : "Vygenerovat odkaz"}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {revoked && link !== "active" && (
+        <p role="status" className="text-sm text-muted-foreground">
           Odkaz pro {who} byl zrušen. Strana se přes něj už nedostane k formuláři.
         </p>
       )}
-      {state.status === "error" && (
+      {error && (
         <p role="alert" className="text-sm text-destructive">
-          {state.message}
+          {error}
         </p>
       )}
-
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          size="sm"
-          disabled={disabled || pending}
-          variant={submitted ? "outline" : "default"}
-          onClick={() => (hasActiveLink || submitted ? setConfirm("regenerate") : run(regenerateLink))}
-        >
-          {pending
-            ? "Pracuji…"
-            : submitted
-              ? "Otevřít formulář k opravě"
-              : hasActiveLink
-                ? "Vygenerovat nový odkaz"
-                : "Vygenerovat odkaz"}
-        </Button>
-        {hasActiveLink && (
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            disabled={disabled || pending}
-            onClick={() => setConfirm("revoke")}
-          >
-            Zrušit odkaz
-          </Button>
-        )}
-      </div>
 
       <AlertDialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {confirm === "revoke"
-                ? `Zrušit odkaz pro ${who}?`
-                : submitted
-                  ? `Otevřít formulář ${who} k opravě?`
-                  : `Vygenerovat nový odkaz pro ${who}?`}
+              {confirm === "revoke" ? `Zrušit odkaz pro ${who}?` : `Otevřít formulář ${who} k opravě?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirm === "revoke"
-                ? "Strana se přes tento odkaz už nedostane k formuláři. Nový odkaz můžete kdykoli vygenerovat."
-                : submitted
-                  ? "Vygeneruje se nový odkaz, přes který strana uvidí odeslané údaje, může je opravit a znovu odeslat. Do té doby se údaje strany v detailu nezobrazí a případ bude ve stavu Čeká na strany."
-                  : "Dosavadní odkaz přestane platit. Pokud ho strana už má, pošlete jí nový."}
+                ? "Strana se přes tento odkaz už nedostane k formuláři. Rozpracované údaje zůstanou uložené a nový odkaz můžete kdykoli vygenerovat."
+                : "Vygeneruje se nový odkaz, přes který strana uvidí odeslané údaje, může je opravit a znovu odeslat. Do té doby se údaje strany v detailu nezobrazí a případ bude ve stavu Čeká na strany."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{submitted ? "Ponechat odeslané" : "Ponechat odkaz"}</AlertDialogCancel>
+            <AlertDialogCancel>{confirm === "revoke" ? "Ponechat odkaz" : "Ponechat odeslané"}</AlertDialogCancel>
             <AlertDialogAction
               variant={confirm === "revoke" ? "destructive" : "default"}
-              onClick={() => run(confirm === "revoke" ? revokeLink : regenerateLink)}
+              onClick={() => run(confirm === "revoke" ? "revoke" : "issue")}
             >
-              {confirm === "revoke" ? "Zrušit odkaz" : submitted ? "Otevřít k opravě" : "Vygenerovat nový odkaz"}
+              {confirm === "revoke" ? "Zrušit odkaz" : "Otevřít k opravě"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

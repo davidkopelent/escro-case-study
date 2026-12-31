@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
-import { Info, TriangleAlert } from "lucide-react";
+import { ChevronDown, Info, TriangleAlert } from "lucide-react";
 import { notFound } from "next/navigation";
+import { PartyStateBadge, partyFillState } from "@/components/party-state-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { partySide, type Address, type CaseStatus, type Party, type PartySide, type Terms } from "@/db/schema";
-import { requireUser } from "@/lib/auth";
+
+import { requireUser, type SessionUser } from "@/lib/auth";
 import { getCaseForUser, linkState } from "@/lib/cases";
 import {
   auditActionLabels,
   bySide,
   caseStatusBadge,
   caseStatusLabels,
+  formatDate,
   formatDateTime,
   formatIsoDate,
   formatMoney,
@@ -22,13 +25,16 @@ import {
 import { caseWarnings, defectLabels, depositAfterDeadline, submittedData, type CaseWarning } from "@/lib/review";
 import type { PartyData } from "@/lib/validation/party";
 import { cn } from "@/lib/utils";
-import { PartyLinkControls } from "./party-link";
+import { GenerateLinksButton, IssuedLinksHint, IssuedLinksProvider } from "./issued-links";
+import { PartyLinkAction } from "./party-link";
 import { ReviewAction } from "./review-action";
 
 const isPartySide = (value: unknown): value is PartySide =>
   typeof value === "string" && (partySide.enumValues as readonly string[]).includes(value);
 
 export const metadata: Metadata = { title: "Případ — Escro" };
+
+type CaseDetail = NonNullable<Awaited<ReturnType<typeof getCaseForUser>>>;
 
 export default async function CaseDetailPage({ params }: PageProps<"/admin/pripady/[id]">) {
   const user = await requireUser();
@@ -41,78 +47,33 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
   const parties = found.parties.toSorted(bySide);
   const cancelled = found.status === "cancelled";
   const warnings = caseWarnings(property, terms, parties);
-  const reviewedEntry = found.auditLog.find((entry) => entry.action === "case.reviewed");
   const spouseMissing = warnings.some((w) => w.id === "seller-spouse-missing");
 
   return (
-    <>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-semibold tracking-tight">{property.address.text}</h1>
-            {/* Cancelled is struck through here in the detail, not in the list. */}
-            <Badge variant={caseStatusBadge[found.status]} className={cancelled ? "line-through" : undefined}>
-              {caseStatusLabels[found.status]}
-            </Badge>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {propertyTypeLabels[found.propertyType]} · advokát {found.lawyer.name} · založeno{" "}
-            {formatDateTime(found.createdAt)}
-          </p>
-          {found.status === "reviewed" && reviewedEntry && (
-            <p className="text-sm">
-              Zkontrolováno {formatDateTime(reviewedEntry.createdAt)}
-              {reviewedEntry.user && ` · ${reviewedEntry.user.name}`}
-            </p>
-          )}
+    <IssuedLinksProvider>
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">{property.address.text}</h1>
+          {/* Cancelled is struck through here in the detail, not in the list. */}
+          <Badge variant={caseStatusBadge[found.status]} className={cancelled ? "line-through" : undefined}>
+            {caseStatusLabels[found.status]}
+          </Badge>
         </div>
-        {found.status === "filled" &&
-          (user.role === "lawyer" ? (
-            <ReviewAction caseId={found.id} warningCount={warnings.length} />
-          ) : (
-            <p className="max-w-xs text-sm text-muted-foreground sm:text-right">
-              Obě strany odeslaly údaje. Jako zkontrolovaný případ označí advokát, kterému patří.
-            </p>
-          ))}
+        <p className="text-sm text-muted-foreground">
+          {propertyTypeLabels[found.propertyType]} · založeno {formatDate(found.createdAt)}
+          {/* The lawyer sees only own cases, so their name is useful only to Escro admin. */}
+          {user.role === "escro_admin" && ` · advokát ${found.lawyer.name}`}
+        </p>
       </div>
+
+      <NextStep found={found} parties={parties} user={user} warningCount={warnings.length} />
 
       {warnings.length > 0 && <Warnings warnings={warnings} />}
 
-      <div className="grid gap-6 md:grid-cols-2">
-        <Card className="gap-3 p-4">
-          <h2 className="font-semibold">Nemovitost</h2>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-            <Item label="Adresa">
-              <AddressValue address={property.address} />
-            </Item>
-            {property.unitNumber && <Item label="Číslo jednotky">{property.unitNumber}</Item>}
-            {property.commonPartsShare && <Item label="Podíl na spol. částech">{property.commonPartsShare}</Item>}
-            {property.houseNumber && <Item label="Číslo popisné">{property.houseNumber}</Item>}
-            {property.relatedParcels && property.relatedParcels.length > 0 && (
-              <Item label="Související pozemky">{property.relatedParcels.join(", ")}</Item>
-            )}
-            <Item label="Parcelní číslo">{property.parcelNumber}</Item>
-            <Item label="List vlastnictví">{property.ownershipSheetNumber}</Item>
-            <Item label="Katastrální území">{property.cadastralArea}</Item>
-            <Item label="Obec">{property.municipality}</Item>
-            <Item label="Vlastnictví">{property.ownership ? ownershipLabels[property.ownership] : "—"}</Item>
-          </dl>
-        </Card>
-
-        <Card className="gap-3 p-4">
-          <h2 className="font-semibold">Podmínky</h2>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-            <Item label="Kupní cena">{formatMoney(terms.price.amount, terms.price.currency)}</Item>
-            <Item label="Záloha">{terms.deposit ? formatMoney(terms.deposit.amount, terms.price.currency) : "—"}</Item>
-            <Item label="Lhůta pro úhradu">{formatIsoDate(terms.paymentDeadline)}</Item>
-            <Item label="Způsob úhrady">{terms.paymentMethod}</Item>
-            <Item label="Typ úschovy">{terms.escrowType}</Item>
-          </dl>
-        </Card>
-      </div>
-
-      <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Strany</h2>
+      <section aria-labelledby="parties" className="flex flex-col gap-2">
+        <h2 id="parties" className="text-base font-semibold">
+          Strany
+        </h2>
         <div className="grid items-start gap-4 md:grid-cols-2">
           {parties.map((party) => (
             <PartyCard
@@ -127,8 +88,12 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
         </div>
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Historie změn</h2>
+      <PropertySummary found={found} />
+
+      <section aria-labelledby="history" className="flex flex-col gap-2">
+        <h2 id="history" className="text-base font-semibold">
+          Historie změn
+        </h2>
         <ol className="flex flex-col gap-1.5 text-sm">
           {found.auditLog.map((entry) => {
             const side = isPartySide(entry.detail.side) ? entry.detail.side : null;
@@ -158,14 +123,97 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
           })}
         </ol>
       </section>
-    </>
+    </IssuedLinksProvider>
   );
+}
+
+/** One sentence with what to do next for the case's status, plus its primary action when there is one. */
+function NextStep({
+  found,
+  parties,
+  user,
+  warningCount,
+}: {
+  found: CaseDetail;
+  parties: Party[];
+  user: SessionUser;
+  warningCount: number;
+}) {
+  let title: string;
+  let detail: string | null = null;
+  let action: React.ReactNode = null;
+  let showLinksHint = false;
+
+  switch (found.status) {
+    case "cancelled":
+      title = "Případ je zrušený.";
+      detail = "Údaje ani odkazy stran už nelze měnit.";
+      break;
+    case "reviewed": {
+      const entry = found.auditLog.find((e) => e.action === "case.reviewed");
+      title = "Případ je zkontrolovaný. Údaje jsou připravené pro kupní smlouvu.";
+      if (entry)
+        detail = `Zkontrolováno ${formatDateTime(entry.createdAt)}${entry.user ? ` · ${entry.user.name}` : ""}`;
+      break;
+    }
+    case "filled":
+      if (user.role === "lawyer") {
+        title = "Další krok: zkontrolujte údaje obou stran a označte případ jako zkontrolovaný.";
+        if (warningCount > 0) detail = `Nejdřív projděte upozornění níže (${warningCount}).`;
+        action = <ReviewAction caseId={found.id} warningCount={warningCount} />;
+      } else {
+        title = "Obě strany odeslaly údaje.";
+        detail = `Jako zkontrolovaný případ označí advokát, kterému patří (${found.lawyer.name}).`;
+      }
+      break;
+    default: {
+      // created / waiting_parties: first make sure every party has a link, then wait for submissions.
+      const withoutLink = parties.filter((p) => ["none", "expired"].includes(linkState(p)));
+      const pending = parties.filter((p) => !p.submittedAt);
+      if (withoutLink.length === parties.length) {
+        title = "Další krok: vygenerujte odkazy a pošlete je stranám.";
+        action = <GenerateLinksButton caseId={found.id} label="Vygenerovat odkazy pro obě strany" />;
+      } else if (withoutLink.length > 0) {
+        const who = partySideGenitive[withoutLink[0].side];
+        title = `Další krok: vygenerujte odkaz pro ${who} a pošlete ho straně.`;
+        action = <GenerateLinksButton caseId={found.id} label={`Vygenerovat odkaz pro ${who}`} />;
+      } else {
+        title = `Čeká se na ${pending.map((p) => partySideGenitive[p.side]).join(" a ")}.`;
+        showLinksHint = true;
+      }
+      // With no links at all the sentence says everything; otherwise show where each party is.
+      if (withoutLink.length < parties.length) detail = parties.map(partyProgress).join(" · ");
+    }
+  }
+
+  return (
+    <Card className="flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="font-medium">{title}</p>
+        {detail && <p className="text-sm text-muted-foreground">{detail}</p>}
+        {showLinksHint && <IssuedLinksHint />}
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
+    </Card>
+  );
+}
+
+function partyProgress(party: Party): string {
+  const label = partySideLabels[party.side];
+  if (party.submittedAt) return `${label} odeslal údaje`;
+  if (party.draft) return `${label} formulář vyplňuje`;
+  const link = linkState(party);
+  if (link === "expired") return `${label}: odkaz vypršel`;
+  if (link === "none") return `${label}: bez odkazu`;
+  return `${label} zatím nezačal vyplňovat`;
 }
 
 function Warnings({ warnings }: { warnings: CaseWarning[] }) {
   return (
-    <Card className="gap-3 p-4">
-      <h2 className="font-semibold">Ke kontrole ({warnings.length})</h2>
+    <section aria-labelledby="warnings" className="flex flex-col gap-2">
+      <h2 id="warnings" className="text-base font-semibold">
+        Ke kontrole ({warnings.length})
+      </h2>
       <ul className="flex flex-col gap-2 text-sm">
         {warnings.map((w) => {
           const Icon = w.tone === "warning" ? TriangleAlert : Info;
@@ -186,20 +234,12 @@ function Warnings({ warnings }: { warnings: CaseWarning[] }) {
           );
         })}
       </ul>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         Upozornění jsou informativní a neblokují označení případu jako zkontrolovaného.
       </p>
-    </Card>
+    </section>
   );
 }
-
-type FillState = "empty" | "draft" | "submitted";
-
-const fillStates: Record<FillState, { label: string; variant: "muted" | "warning" | "success" }> = {
-  empty: { label: "Nevyplněno", variant: "muted" },
-  draft: { label: "Rozpracováno", variant: "warning" },
-  submitted: { label: "Odesláno", variant: "success" },
-};
 
 function PartyCard({
   caseId,
@@ -215,65 +255,84 @@ function PartyCard({
   cancelled: boolean;
 }) {
   const data = submittedData(party);
-  const fill: FillState = party.submittedAt ? "submitted" : party.draft ? "draft" : "empty";
   const link = linkState(party);
+  const meta = party.submittedAt
+    ? `Odesláno ${formatDateTime(party.submittedAt)}`
+    : link === "active" && party.tokenExpiresAt
+      ? `Odkaz platí do ${formatDateTime(party.tokenExpiresAt)}`
+      : link === "expired" && party.tokenExpiresAt
+        ? `Odkaz vypršel ${formatDateTime(party.tokenExpiresAt)}`
+        : null;
+  const action = <PartyLinkAction caseId={caseId} side={party.side} link={link} disabled={cancelled} />;
 
   return (
-    <Card className="gap-4 p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+    <Card data-side={party.side} className="gap-4 p-4">
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-3">
           <h3 className="font-semibold">{partySideLabels[party.side]}</h3>
-          <p className="text-sm break-all text-muted-foreground">{party.email}</p>
+          <PartyStateBadge state={partyFillState({ submittedAt: party.submittedAt, hasDraft: party.draft !== null })} />
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          <Badge variant={fillStates[fill].variant}>{fillStates[fill].label}</Badge>
-          {party.submittedAt && (
-            <span className="text-xs text-muted-foreground">{formatDateTime(party.submittedAt)}</span>
-          )}
-        </div>
+        <p className="text-sm break-all text-muted-foreground">
+          {party.email}
+          {meta && ` · ${meta}`}
+        </p>
       </div>
-
-      {data?.confirmation.status === "discrepancy" && (
-        <div role="note" className="flex items-start gap-2 rounded-md bg-warning p-3 text-sm text-warning-foreground">
-          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <p className="font-medium">Nahlášená nesrovnalost v údajích případu</p>
-            <p className="break-words">{data.confirmation.note}</p>
-          </div>
-        </div>
-      )}
 
       {data ? (
-        <PartyDetails side={party.side} data={data} terms={terms} spouseMissing={spouseMissing} />
+        <>
+          <PartyDetails side={party.side} data={data} terms={terms} spouseMissing={spouseMissing} />
+          {!cancelled && <div className="border-t pt-4">{action}</div>}
+        </>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          {fill === "draft"
-            ? "Strana formulář vyplňuje. Údaje uvidíte po odeslání."
-            : "Strana zatím formulář nevyplnila."}
-        </p>
+        action
       )}
-
-      <div className="flex flex-col gap-3 border-t pt-4">
-        <h4 className="text-sm font-semibold">Odkaz</h4>
-        {link === "active" && party.tokenExpiresAt && (
-          <p className="text-sm">Odkaz platí do {formatDateTime(party.tokenExpiresAt)}.</p>
-        )}
-        {link === "expired" && <p className="text-sm">Odkaz vypršel. Vygenerujte nový a pošlete ho straně.</p>}
-        {link === "none" && <p className="text-sm">Strana zatím nemá platný odkaz.</p>}
-        {link === "submitted" && (
-          <p className="text-sm text-muted-foreground">
-            Pokud je potřeba údaje opravit, otevřete straně formulář k opravě přes nový odkaz.
-          </p>
-        )}
-        <PartyLinkControls
-          caseId={caseId}
-          side={party.side}
-          hasActiveLink={link === "active"}
-          submitted={link === "submitted"}
-          disabled={cancelled}
-        />
-      </div>
     </Card>
+  );
+}
+
+function PropertySummary({ found }: { found: CaseDetail }) {
+  const { property, terms } = found;
+  return (
+    <section aria-labelledby="property" className="flex flex-col gap-2">
+      <h2 id="property" className="text-base font-semibold">
+        Nemovitost a podmínky
+      </h2>
+      <Card className="gap-0 py-0">
+        <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-1.5 p-4 text-sm">
+          <Item label="Adresa">
+            <AddressValue address={property.address} />
+          </Item>
+          <Item label="Kupní cena">{formatMoney(terms.price.amount, terms.price.currency)}</Item>
+          <Item label="Záloha">{terms.deposit ? formatMoney(terms.deposit.amount, terms.price.currency) : "—"}</Item>
+          <Item label="Lhůta pro úhradu">{formatIsoDate(terms.paymentDeadline)}</Item>
+        </dl>
+        <details className="group border-t">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 px-4 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
+            Detail nemovitosti a podmínek
+            <ChevronDown
+              aria-hidden
+              className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+            />
+          </summary>
+          <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-1.5 px-4 pb-4 text-sm sm:grid-cols-[12rem_1fr]">
+            <Item label="Typ nemovitosti">{propertyTypeLabels[found.propertyType]}</Item>
+            {property.unitNumber && <Item label="Číslo jednotky">{property.unitNumber}</Item>}
+            {property.commonPartsShare && <Item label="Podíl na spol. částech">{property.commonPartsShare}</Item>}
+            {property.houseNumber && <Item label="Číslo popisné">{property.houseNumber}</Item>}
+            {property.relatedParcels && property.relatedParcels.length > 0 && (
+              <Item label="Související pozemky">{property.relatedParcels.join(", ")}</Item>
+            )}
+            <Item label="Parcelní číslo">{property.parcelNumber}</Item>
+            <Item label="List vlastnictví">{property.ownershipSheetNumber}</Item>
+            <Item label="Katastrální území">{property.cadastralArea}</Item>
+            <Item label="Obec">{property.municipality}</Item>
+            <Item label="Vlastnictví">{property.ownership ? ownershipLabels[property.ownership] : "—"}</Item>
+            <Item label="Způsob úhrady">{terms.paymentMethod}</Item>
+            <Item label="Typ úschovy">{terms.escrowType}</Item>
+          </dl>
+        </details>
+      </Card>
+    </section>
   );
 }
 
