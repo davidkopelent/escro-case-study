@@ -43,7 +43,7 @@ Formulář obou stran obsahuje otázku na společné jmění manželů — u kup
 Povinná pole podle typu osoby a role; IČO 8 číslic s kontrolním součtem; bankovní účet ve formátu českého účtu (předčíslí-číslo/kód banky) s validací modulo 11, případně IBAN (mod 97); e-mail a telefon formát; datum narození platné a strana plnoletá; termín předání a složení do úschovy ne v minulosti. Server validuje stejně jako klient (sdílené Zod schéma).
 
 ## Administrace
-- Seznam případů: stav, typ a adresa nemovitosti, strany, advokát, datum založení; filtr podle stavu.
+- Seznam případů: nemovitost (adresa a typ), stav, stav prodávajícího a kupujícího (Čeká / Rozpracováno / Odesláno, bez e-mailů), kupní cena s měnou, advokát (jen pro Escro admina), datum založení; filtr podle stavu s počty, celá řádka vede na detail.
 - Založení případu: typ a označení nemovitosti (adresa přes RÚIAN), podmínky, e-maily stran; po založení zobrazení linků ke zkopírování, možnost link revokovat a vygenerovat nový.
 - Detail případu (`docs/specs/06-case-detail-review.md`): údaje obou stran vedle sebe (včetně manžela/manželky) se stavem strany (nevyplněno / rozpracováno / odesláno + čas), seznam „Ke kontrole“ (nesrovnalost od strany, SJM bez manžela/manželky, složení po lhůtě, právní vady, chybějící PENB, neověřené adresy), označení případu jako zkontrolovaného advokátem případu, otevření formuláře strany k opravě přes nový odkaz, audit log změn (kdo, kdy, co). Údaje stran jsou v adminu jen pro čtení.
 

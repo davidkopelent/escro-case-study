@@ -1,22 +1,15 @@
 import type { Metadata } from "next";
 import { Plus } from "lucide-react";
 import Link from "next/link";
-import { PartyStateBadge } from "@/components/party-state-badge";
+import { partyFillState, PartyStateBadge, type PartyFillState } from "@/components/party-state-badge";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { caseStatus, type CaseStatus } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
-import { countCasesByStatus, linkState, listCases } from "@/lib/cases";
-import {
-  bySide,
-  caseStatusBadge,
-  caseStatusLabels,
-  formatDate,
-  partySideLabels,
-  propertyTypeLabels,
-} from "@/lib/labels";
+import { countCasesByStatus, listCases } from "@/lib/cases";
+import { caseStatusBadge, caseStatusLabels, formatDate, formatMoney, propertyTypeLabels } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Případy — Escro" };
@@ -30,6 +23,8 @@ export default async function CasesPage({ searchParams }: PageProps<"/admin/prip
   const status = parseStatus((await searchParams).stav);
   const [rows, counts] = await Promise.all([listCases(user, status), countCasesByStatus(user)]);
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  // A lawyer sees only own cases, so the lawyer column is for Escro admin only.
+  const showLawyer = user.role === "escro_admin";
 
   return (
     <>
@@ -83,49 +78,57 @@ export default async function CasesPage({ searchParams }: PageProps<"/admin/prip
               <TableRow>
                 <TableHead>Nemovitost</TableHead>
                 <TableHead>Stav</TableHead>
-                <TableHead>Strany</TableHead>
-                <TableHead className="hidden md:table-cell">Advokát</TableHead>
+                <TableHead className="hidden md:table-cell">Prodávající</TableHead>
+                <TableHead className="hidden md:table-cell">Kupující</TableHead>
+                <TableHead className="hidden text-right md:table-cell">Cena</TableHead>
+                {showLawyer && <TableHead className="hidden md:table-cell">Advokát</TableHead>}
                 <TableHead className="hidden md:table-cell">Založeno</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((c) => (
-                // The whole row is clickable: the address link stretches over the row (after:absolute).
-                <TableRow key={c.id} className="relative cursor-pointer">
-                  <TableCell className="whitespace-normal">
-                    <Link
-                      href={`/admin/pripady/${c.id}`}
-                      className="font-medium after:absolute after:inset-0 focus-visible:outline-none after:focus-visible:ring-3 after:focus-visible:ring-ring/50"
-                    >
-                      {c.property.address.text}
-                    </Link>
-                    <div className="text-xs text-muted-foreground">
-                      {propertyTypeLabels[c.propertyType]}
-                      {/* On small screens the lawyer and date columns are hidden, so show them here. */}
-                      <span className="md:hidden">
-                        {" "}
-                        · {c.lawyer.name} · {formatDate(c.createdAt)}
-                      </span>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={caseStatusBadge[c.status]}>{caseStatusLabels[c.status]}</Badge>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex flex-col gap-1.5 text-sm">
-                      {c.parties.toSorted(bySide).map((p) => (
-                        <div key={p.side} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <span className="w-24 text-muted-foreground">{partySideLabels[p.side]}</span>
-                          <PartyStateBadge state={linkState(p)} />
-                          <span className="break-all text-muted-foreground md:break-normal">{p.email}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </TableCell>
-                  <TableCell className="hidden text-sm md:table-cell">{c.lawyer.name}</TableCell>
-                  <TableCell className="hidden text-sm md:table-cell">{formatDate(c.createdAt)}</TableCell>
-                </TableRow>
-              ))}
+              {rows.map((c) => {
+                const seller = c.parties.find((p) => p.side === "seller");
+                const buyer = c.parties.find((p) => p.side === "buyer");
+                const price = formatMoney(c.terms.price.amount, c.terms.price.currency);
+                return (
+                  // The whole row is clickable: the address link stretches over the row (after:absolute).
+                  <TableRow key={c.id} className="relative cursor-pointer">
+                    <TableCell className="whitespace-normal">
+                      <Link
+                        href={`/admin/pripady/${c.id}`}
+                        className="font-medium after:absolute after:inset-0 focus-visible:outline-none after:focus-visible:ring-3 after:focus-visible:ring-ring/50"
+                      >
+                        {c.property.address.text}
+                      </Link>
+                      <div className="text-xs text-muted-foreground">
+                        {propertyTypeLabels[c.propertyType]}
+                        {/* On small screens the other columns are hidden, so show their values here. */}
+                        <span className="md:hidden">
+                          {" "}
+                          · {price}
+                          {showLawyer && ` · ${c.lawyer.name}`} · {formatDate(c.createdAt)}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs md:hidden">
+                        {seller && <PartyMobile label="Prodávající" state={partyFillState(seller)} />}
+                        {buyer && <PartyMobile label="Kupující" state={partyFillState(buyer)} />}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={caseStatusBadge[c.status]}>{caseStatusLabels[c.status]}</Badge>
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      {seller && <PartyStateBadge state={partyFillState(seller)} />}
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      {buyer && <PartyStateBadge state={partyFillState(buyer)} />}
+                    </TableCell>
+                    <TableCell className="hidden text-right text-sm tabular-nums md:table-cell">{price}</TableCell>
+                    {showLawyer && <TableCell className="hidden text-sm md:table-cell">{c.lawyer.name}</TableCell>}
+                    <TableCell className="hidden text-sm md:table-cell">{formatDate(c.createdAt)}</TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </Card>
@@ -154,5 +157,14 @@ function FilterLink({
       {children}
       <span className="tabular-nums text-muted-foreground">{count}</span>
     </Link>
+  );
+}
+
+function PartyMobile({ label, state }: { label: string; state: PartyFillState }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="text-muted-foreground">{label}</span>
+      <PartyStateBadge state={state} />
+    </span>
   );
 }
