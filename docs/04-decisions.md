@@ -147,7 +147,7 @@ Login nemá omezení počtu pokusů ani CSRF token navíc (Server Actions kontro
 **Alternativa:** Regenerace bez potvrzení — rychlejší, ale snadno se omylem zneplatní odeslaný odkaz.
 
 ## Vizuální styl podle webu Escra
-**Rozhodnutí:** Tokeny v `globals.css` podle `docs/specs/03-design-tokens.md`: teplé lomené bílé pozadí, zelenošedá primární barva `#475C55`, bílé ploché karty s tenkým ohraničením (12 px), tlačítka a vstupy 44 px se zaoblením ~10 px, vlastní jednoduchá značka (ikona štítu + „Escro“), ne logo Escra. Stavy případu: založeno zelenošedá, čeká na strany žlutá, vyplněno zelená, zkontrolováno plná primární, zrušeno šedý obrys (přeškrtnuté jen v detailu).
+**Rozhodnutí:** Tokeny v `globals.css` podle `docs/specs/03-design-tokens.md`: teplé lomené bílé pozadí, zelenošedá primární barva `#475C55`, bílé ploché karty s tenkým ohraničením (12 px), tlačítka a vstupy 44 px se zaoblením ~10 px, vlastní jednoduchá značka, ne logo Escra: původně ikona štítu + „Escro“, později zjednodušeno na samotný název „Escro“ bez ikony. Stavy případu: založeno zelenošedá, čeká na strany žlutá, vyplněno zelená, zkontrolováno plná primární, zrušeno šedý obrys (přeškrtnuté jen v detailu).
 **Odchylky od hodnot ve specu kvůli WCAG AA:**
 - `--muted-foreground` `#5E6B7D` místo `#64748B` — původní má na pozadí stránky 4,34:1 a na tlumené ploše 4,07:1, nový 4,94:1 a 4,64:1.
 - `--input` `#858F8A` (spec ho neuvádí) — ohraničení vstupů potřebuje 3:1 proti okolí (WCAG 1.4.11); `--border` `#E1E6E0` má jen 1,27:1, proto zůstal jen pro karty a linky.
