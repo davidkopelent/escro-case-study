@@ -21,6 +21,7 @@ Admin (login) ──┘        │
 - `cases`: `id`, `lawyer_id`, `status` (`created` | `waiting_parties` | `filled` | `reviewed` | `cancelled`), `property_type` (`flat` | `house`), `property` JSONB (označení nemovitosti, adresa vč. kódu RÚIAN a příznaku ověření), `terms` JSONB (kupní cena, záloha, způsob úhrady, typ úschovy), `created_at`, `updated_at`
 - `parties`: `id`, `case_id`, `side` (`seller` | `buyer`), `email`, `token_hash`, `token_expires_at`, `submitted_at`, `data` JSONB (vyplněné údaje vč. vnořeného `spouse`)
 - `audit_log`: `id`, `case_id`, `user_id`, `action`, `detail` JSONB, `created_at`
+- `sessions`: `id`, `user_id`, `token_hash`, `expires_at`, `created_at` — přihlášení do adminu (v cookie náhodný token, v DB jen SHA-256 hash)
 
 Poznámky:
 - Typ a označení nemovitosti patří na `cases`, ne na strany — určuje je advokát při založení.
@@ -34,7 +35,7 @@ Poznámky:
 - Neplatný, expirovaný nebo zrušený link vrací chybovou stránku bez dat případu.
 
 ## Admin a oprávnění
-- Přihlášení e-mailem a heslem, session cookie (httpOnly), seed dvou demo účtů.
+- Přihlášení e-mailem a heslem, session cookie (httpOnly) se session v tabulce `sessions`, platnost 12 h; seed demo účtů (dva advokáti, Escro admin).
 - Role `lawyer`: jen vlastní případy, plná editace. Role `escro_admin`: všechny případy, bez editace obsahu.
 - Oprávnění se ověřují na serveru u každého požadavku; cizí případ vrací 404.
 - V produkci by přihlášení nahradilo SSO a dvoufaktorové ověření; pro case study stačí jednoduchý login, aby byl kód čitelný.

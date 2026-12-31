@@ -7,9 +7,10 @@ Dokumentace je česky, protože produkt i zadání jsou české; kód a názvy s
 ## Demo
 - URL: https://escro-case-study.vercel.app
 - Advokát: `advokat@example.com` / `escro-demo`
+- Druhý advokát: `advokat2@example.com` / `escro-demo` (na ukázku, že advokát nevidí cizí případy)
 - Escro admin: `admin@example.com` / `escro-demo`
 
-V demu je předvyplněný jeden případ; nový případ založíte v administraci a linky pro strany zkopírujete z detailu případu.
+Administrace je na `/admin`. Každý advokát má v demu jeden případ, Escro admin vidí oba. Nový případ založíte v administraci; odkazy pro strany se zobrazí hned po založení ke zkopírování. Z bezpečnostních důvodů se ukazují jen jednou — když se ztratí, v detailu případu vygenerujete nový.
 
 ## Dokumentace
 - [01 — Assignment](docs/01-assignment.md) — zadání, předpoklady, rozsah

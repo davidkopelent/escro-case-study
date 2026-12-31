@@ -83,3 +83,36 @@ Záznam rozhodnutí z 30. 12. 2026. Formát: rozhodnutí, proč, zvažovaná alt
 **Proč:** Seed jde bezpečně pustit znovu proti produkci, třeba po úpravě demo dat, bez ručního mazání.
 **Alternativa:** Seed jen do prázdné databáze — křehké, druhé spuštění by selhalo na duplicitách.
 
+## Session admin loginu v databázi
+**Rozhodnutí:** Po přihlášení se do cookie `escro_session` (httpOnly, SameSite=Lax, Secure v produkci) uloží náhodný token, v tabulce `sessions` jen jeho SHA-256 hash s expirací 12 h. Odhlášení session smaže v databázi.
+**Proč:** Stejný princip jako tokeny stran; odhlášení skutečně zneplatní session a nepotřebujeme další secret na podepisování cookie. Proxy dělá jen rychlé přesměrování bez cookie, skutečnou kontrolu dělá server v každé stránce a akci.
+**Alternativa:** Podepsaná cookie bez tabulky — o tabulku méně, ale odhlášení nejde vynutit na serveru a přibude `SESSION_SECRET`.
+
+## Odkazy stran se zobrazí jen jednou
+**Rozhodnutí:** Odkaz strany se ukáže advokátovi jen ve chvíli vygenerování (po založení případu nebo po „Vygenerovat nový odkaz“). V databázi je jen hash, takže ho později zobrazit nejde; při ztrátě se vygeneruje nový a starý přestane platit.
+**Proč:** Hash v databázi je požadavek bezpečnosti; ukládat token i v čitelné podobě by ho popřelo.
+**Alternativa:** Šifrovaný token v databázi, aby šel zobrazit znovu — víc kódu a klíč navíc, pro MVP zbytečné.
+
+## Stav „čeká na strany“ hned po založení
+**Rozhodnutí:** Případ založený v administraci má rovnou stav `waiting_parties`, protože se s ním hned vygenerují oba odkazy. Stav `created` mají jen případy bez odkazů (demo seed); prvním vygenerovaným odkazem přejdou na `waiting_parties`.
+**Proč:** Stav odpovídá tomu, na co se čeká; samostatný krok „vygenerovat odkazy“ by advokátovi jen přidal klik.
+**Alternativa:** Generování odkazů jako samostatná akce po založení — zbytečný krok navíc.
+
+## Escro admin zakládá případy a spravuje odkazy, obsah nemění
+**Rozhodnutí:** Podle tabulky rolí v `docs/02-technical-specification.md` smí Escro admin založit případ (přiřadí advokáta) a generovat nebo rušit odkazy. Úpravy údajů a stavu případu (spec 05) zůstanou jen advokátovi.
+**Proč:** Odpovídá specifikaci; správa odkazů nemění obsah případu.
+**Alternativa:** Escro admin jen čte — kdyby to Escro chtělo, je to jedna podmínka v `loadEditableCase`.
+
+## Druhý demo advokát
+**Rozhodnutí:** Seed kromě advokáta a Escro admina zakládá i druhého advokáta (`advokat2@example.com`) s vlastním demo případem (rodinný dům, cena v EUR).
+**Proč:** Bez cizího případu nejde v demu ukázat, že advokát nevidí cizí případy a přímá URL vrací 404. Případ zároveň ukazuje dům a EUR.
+**Alternativa:** Jen dva účty podle specu 01 — oprávnění by nešla předvést.
+
+## Cache Components vypnuté
+**Rozhodnutí:** `cacheComponents` (zapnuté v šabloně create-next-app) je vypnuté.
+**Proč:** S Cache Components se odpověď začne streamovat dřív, než proběhne kontrola oprávnění, takže `notFound()` u cizího případu vrátí stránku 404, ale HTTP status 200. Aplikace je skoro celá per-request za přihlášením, statická kostra stránek jí nic nedává a přidává `instant`/`io()` výjimky.
+**Alternativa:** Nechat zapnuté a vracet 404 jen v UI, nebo kontrolovat oprávnění v proxy — první neodpovídá specu, druhé by dávalo databázové dotazy do proxy.
+
+## Známé mezery přihlášení
+Login nemá omezení počtu pokusů ani CSRF token navíc (Server Actions kontrolují Origin, cookie je SameSite=Lax). V produkci by přihlášení nahradilo SSO s dvoufaktorovým ověřením, viz výše.
+

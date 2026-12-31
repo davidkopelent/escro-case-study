@@ -1,4 +1,5 @@
-import { jsonb, pgEnum, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { relations } from "drizzle-orm";
+import { jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const userRole = pgEnum("user_role", ["lawyer", "escro_admin"]);
 export const caseStatus = pgEnum("case_status", [
@@ -56,6 +57,17 @@ export const users = pgTable("users", {
   role: userRole("role").notNull(),
 });
 
+/** Admin login sessions. The cookie holds a random token, the database only its SHA-256 hash. */
+export const sessions = pgTable("sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const cases = pgTable("cases", {
   id: uuid("id").primaryKey().defaultRandom(),
   lawyerId: uuid("lawyer_id")
@@ -85,7 +97,9 @@ export const parties = pgTable("parties", {
   submittedAt: timestamp("submitted_at", { withTimezone: true }),
   // Shape is defined by the party form Zod schema (spec 03), incl. nested `spouse`.
   data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
-}, (t) => [unique("parties_case_side_unique").on(t.caseId, t.side)]);
+  // A unique index rather than a unique constraint: drizzle-kit 0.31 does not read composite
+  // unique constraints back from Postgres 18 and would offer to truncate the table on every push.
+}, (t) => [uniqueIndex("parties_case_side_idx").on(t.caseId, t.side)]);
 
 export const auditLog = pgTable("audit_log", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -98,3 +112,28 @@ export const auditLog = pgTable("audit_log", {
   detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const usersRelations = relations(users, ({ many }) => ({
+  cases: many(cases),
+}));
+
+export const casesRelations = relations(cases, ({ one, many }) => ({
+  lawyer: one(users, { fields: [cases.lawyerId], references: [users.id] }),
+  parties: many(parties),
+  auditLog: many(auditLog),
+}));
+
+export const partiesRelations = relations(parties, ({ one }) => ({
+  case: one(cases, { fields: [parties.caseId], references: [cases.id] }),
+}));
+
+export const auditLogRelations = relations(auditLog, ({ one }) => ({
+  case: one(cases, { fields: [auditLog.caseId], references: [cases.id] }),
+  user: one(users, { fields: [auditLog.userId], references: [users.id] }),
+}));
+
+export type User = typeof users.$inferSelect;
+export type Party = typeof parties.$inferSelect;
+export type CaseStatus = (typeof caseStatus.enumValues)[number];
+export type PropertyType = (typeof propertyType.enumValues)[number];
+export type PartySide = (typeof partySide.enumValues)[number];

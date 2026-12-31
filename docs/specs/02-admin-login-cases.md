@@ -21,10 +21,10 @@ Přihlášený advokát založí případ a získá linky pro obě strany; Escro
 - Odesílání pozvánek e-mailem — linky kopíruje advokát.
 
 ## Hotovo, když
-- [ ] Oba demo účty se přihlásí i odhlásí; nepřihlášený přístup do adminu přesměruje na login.
-- [ ] Advokát založí případ, vidí ho v seznamu a zkopíruje linky obou stran.
-- [ ] V databázi je jen hash tokenu, ne token samotný; po revokaci/regeneraci starý link nefunguje.
-- [ ] Escro admin vidí všechny případy, advokát jen svoje; cizí případ vrací 404 i při přímém zadání URL.
-- [ ] Filtr podle stavu funguje a prázdný seznam ukazuje pokyn, co dál.
-- [ ] Založení případu a práce s linky jsou v `audit_log`.
-- [ ] `npm run build` projde a vše výše je ověřeno na nasazené Vercel URL, ne jen lokálně.
+- [x] Oba demo účty se přihlásí i odhlásí; nepřihlášený přístup do adminu přesměruje na login.
+- [x] Advokát založí případ, vidí ho v seznamu a zkopíruje linky obou stran.
+- [x] V databázi je jen hash tokenu, ne token samotný; po revokaci/regeneraci starý link nefunguje.
+- [x] Escro admin vidí všechny případy, advokát jen svoje; cizí případ vrací 404 i při přímém zadání URL.
+- [x] Filtr podle stavu funguje a prázdný seznam ukazuje pokyn, co dál.
+- [x] Založení případu a práce s linky jsou v `audit_log`.
+- [x] `npm run build` projde a vše výše je ověřeno na nasazené Vercel URL, ne jen lokálně.
