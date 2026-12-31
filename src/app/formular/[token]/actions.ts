@@ -1,7 +1,8 @@
 "use server";
 
 import { resolvePartyLink, savePartyDraft, submitPartyForm, type DraftSaveResult } from "@/lib/cases";
-import { sanitizeDraft, validatePartyForm, type FieldErrors, type StepId } from "@/lib/validation/party";
+import { verifyAddress } from "@/lib/ruian";
+import { mapAddresses, sanitizeDraft, validatePartyForm, type FieldErrors, type StepId } from "@/lib/validation/party";
 
 // The token is the only credential: every action resolves it again and never trusts the client's side or step.
 
@@ -24,7 +25,9 @@ export async function submitForm(token: unknown, values: unknown): Promise<Submi
   const result = validatePartyForm(link.side, sanitizeDraft(values));
   if (!result.ok) return { status: "error", errors: result.errors, step: result.step };
 
-  const submitted = await submitPartyForm(token, result.data);
+  // Addresses picked from RÚIAN are re-checked here; forged codes or an outage leave them unverified.
+  const data = await mapAddresses(result.data, verifyAddress);
+  const submitted = await submitPartyForm(token, data);
   return "submittedAt" in submitted
     ? { status: submitted.status, submittedAt: submitted.submittedAt.toISOString() }
     : { status: submitted.status };

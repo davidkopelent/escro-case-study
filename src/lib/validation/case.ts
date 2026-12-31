@@ -57,6 +57,9 @@ const ownershipValues = ["sole", "community_property", "co_ownership"] as const 
 
 const common = {
   address: text("Zadejte adresu nemovitosti."),
+  // RÚIAN selection (empty when typed manually); re-checked on the server before saving.
+  addressCode: z.string().trim().optional(),
+  addressVerifiedAt: z.string().trim().optional(),
   parcelNumber: text("Zadejte parcelní číslo.").regex(
     /^\d+(\/\d+)?$/,
     "Parcelní číslo zadejte jako číslo, případně s lomítkem, např. 2345 nebo 2345/12.",
@@ -144,8 +147,13 @@ export function toFieldErrors(error: z.ZodError): FieldErrors {
 
 export function toCaseRecord(data: CaseFormData): { property: Property; terms: Terms } {
   const base = {
-    // Entered manually until RÚIAN autocomplete is added, so always unverified.
-    address: { text: data.address, ruianCode: null, verified: false, verifiedAt: null },
+    // A RÚIAN code is only a claim from the browser; createCase re-checks it (verifyAddress) before saving.
+    address: {
+      text: data.address,
+      ruianCode: data.addressCode && /^\d+$/.test(data.addressCode) ? data.addressCode : null,
+      verified: false,
+      verifiedAt: data.addressVerifiedAt || null,
+    },
     parcelNumber: data.parcelNumber,
     cadastralArea: data.cadastralArea,
     municipality: data.municipality,

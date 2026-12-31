@@ -175,6 +175,14 @@ const fieldSchemas = {
   spouseBirthDate,
   spouseAddress: address("Vyplňte adresu trvalého bydliště manžela nebo manželky."),
   spouseSameAddress: z.string(),
+  // RÚIAN selection for each address field: kód adresního místa and time of selection; empty when typed manually.
+  // Not validated here; the server re-checks every code against RÚIAN before saving (src/lib/ruian.ts).
+  addressCode: z.string(),
+  addressVerifiedAt: z.string(),
+  registeredOfficeCode: z.string(),
+  registeredOfficeVerifiedAt: z.string(),
+  spouseAddressCode: z.string(),
+  spouseAddressVerifiedAt: z.string(),
   spouseEmail: optional(email),
   spousePhone: optional(phone),
   // Step 4: role-specific
@@ -352,6 +360,18 @@ export const manualAddress = (text: string): Address => ({
   verifiedAt: null,
 });
 
+type AddressField = "address" | "registeredOffice" | "spouseAddress";
+
+/**
+ * Address from the form fields. A RÚIAN code marks it as picked from suggestions; it is only a claim until
+ * the server re-checks it (verifyAddress), so `verified` stays false here.
+ */
+function addressFrom(values: FormValues, field: AddressField, text: string): Address {
+  const code = values[`${field}Code`]?.trim();
+  if (!code || !/^\d+$/.test(code)) return manualAddress(text);
+  return { text, ruianCode: code, verified: false, verifiedAt: values[`${field}VerifiedAt`] || null };
+}
+
 export type ValidationResult = { ok: true; data: PartyData } | { ok: false; errors: FieldErrors; step: StepId };
 
 /** Validates every visible step and maps the flat fields to the stored shape. */
@@ -375,7 +395,7 @@ export function validatePartyForm(side: PartySide, values: FormValues): Validati
           firstName: v("firstName"),
           lastName: v("lastName"),
           birthDate: v("birthDate"),
-          address: manualAddress(v("address")),
+          address: addressFrom(values, "address", v("address")),
           email: v("email"),
           phone: v("phone"),
         }
@@ -383,7 +403,7 @@ export function validatePartyForm(side: PartySide, values: FormValues): Validati
           type: "legal",
           companyName: v("companyName"),
           ico: v("ico"),
-          registeredOffice: manualAddress(v("registeredOffice")),
+          registeredOffice: addressFrom(values, "registeredOffice", v("registeredOffice")),
           representative: {
             name: v("representativeName"),
             role: v("representativeRole"),
@@ -402,7 +422,9 @@ export function validatePartyForm(side: PartySide, values: FormValues): Validati
       firstName: v("spouseFirstName"),
       lastName: v("spouseLastName"),
       birthDate: v("spouseBirthDate"),
-      address: manualAddress(sameAddress ? v("address") : v("spouseAddress")),
+      address: sameAddress
+        ? addressFrom(values, "address", v("address"))
+        : addressFrom(values, "spouseAddress", v("spouseAddress")),
       sameAddressAsParty: sameAddress,
       email: v("spouseEmail") || null,
       phone: v("spousePhone") || null,
@@ -451,6 +473,7 @@ export function toFormValues(data: PartyData): Record<string, string> {
       lastName: data.person.lastName,
       birthDate: data.person.birthDate,
       address: data.person.address.text,
+      ...ruianValues("address", data.person.address),
       sjm: yesNo(Boolean(data.communityProperty)),
     });
   } else {
@@ -458,6 +481,7 @@ export function toFormValues(data: PartyData): Record<string, string> {
       companyName: data.person.companyName,
       ico: data.person.ico,
       registeredOffice: data.person.registeredOffice.text,
+      ...ruianValues("registeredOffice", data.person.registeredOffice),
       representativeName: data.person.representative.name,
       representativeRole: data.person.representative.role,
     });
@@ -471,7 +495,11 @@ export function toFormValues(data: PartyData): Record<string, string> {
       spousePhone: data.spouse.phone ?? "",
     });
     if (data.spouse.sameAddressAsParty) values.spouseSameAddress = "on";
-    else values.spouseAddress = data.spouse.address.text;
+    else
+      Object.assign(values, {
+        spouseAddress: data.spouse.address.text,
+        ...ruianValues("spouseAddress", data.spouse.address),
+      });
   }
   if (data.seller) {
     Object.assign(values, {
@@ -486,4 +514,19 @@ export function toFormValues(data: PartyData): Record<string, string> {
   }
   if (data.buyer) Object.assign(values, { financing: data.buyer.financing, depositDate: data.buyer.depositDate });
   return values;
+}
+
+/** Form values for a verified address, so a reopened form keeps the RÚIAN selection. */
+function ruianValues(field: AddressField, address: Address): Record<string, string> {
+  if (!address.verified || !address.ruianCode) return {};
+  return { [`${field}Code`]: address.ruianCode, [`${field}VerifiedAt`]: address.verifiedAt ?? "" };
+}
+
+/** Every address in submitted data, for server-side re-verification. */
+export async function mapAddresses(data: PartyData, fn: (address: Address) => Promise<Address>): Promise<PartyData> {
+  const next: PartyData = structuredClone(data);
+  if (next.person.type === "natural") next.person.address = await fn(next.person.address);
+  else next.person.registeredOffice = await fn(next.person.registeredOffice);
+  if (next.spouse) next.spouse.address = await fn(next.spouse.address);
+  return next;
 }

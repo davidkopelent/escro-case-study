@@ -7,6 +7,7 @@ import { auditLog, cases, parties, partySide, users, type PartySide } from "@/db
 import { requireUser } from "@/lib/auth";
 import { getCaseForUser, issuePartyLink, reopenPartyForm, revokePartyLink } from "@/lib/cases";
 import { caseWarnings } from "@/lib/review";
+import { verifyAddress } from "@/lib/ruian";
 import { caseFormSchema, formDataToObject, toCaseRecord, toFieldErrors, type FieldErrors } from "@/lib/validation/case";
 
 export type IssuedLink = { side: PartySide; path: string; expiresAt: Date };
@@ -39,7 +40,9 @@ export async function createCase(_prev: CreateCaseState, formData: FormData): Pr
     lawyerId = lawyer.id;
   }
 
-  const { property, terms } = toCaseRecord(data);
+  const record = toCaseRecord(data);
+  const property = { ...record.property, address: await verifyAddress(record.property.address) };
+  const terms = record.terms;
 
   const result = await db.transaction(async (tx) => {
     const [created] = await tx

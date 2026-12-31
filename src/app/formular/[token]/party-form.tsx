@@ -2,6 +2,7 @@
 
 import { CircleAlert, LoaderCircle, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { AddressAutocomplete } from "@/components/address-autocomplete";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -129,15 +130,20 @@ export function PartyForm({ token, side, lawyerName, propertyType, property, ter
   const index = Math.max(0, steps.indexOf(step));
 
   function change(name: FieldName, value: string, { validateNow = false } = {}) {
-    const next = { ...values, [name]: value };
+    changeFields({ [name]: value });
+    // Choices are validated right away; text fields on blur, or while typing once they already show an error.
+    if (validateNow || errors[name]) setErrors((prev) => ({ ...prev, [name]: validateField(name, value) }));
+  }
+
+  /** Updates several fields at once (an address and its RÚIAN code) and schedules the autosave. */
+  function changeFields(patch: Partial<Record<FieldName, string>>) {
+    const next = { ...values, ...patch };
     setValues(next);
     latest.current = next;
     dirty.current = true;
     setSaveState("pending");
     clearTimeout(timer.current);
     timer.current = setTimeout(save, AUTOSAVE_DELAY_MS);
-    // Choices are validated right away; text fields on blur, or while typing once they already show an error.
-    if (validateNow || errors[name]) setErrors((prev) => ({ ...prev, [name]: validateField(name, value) }));
   }
 
   function blur(name: FieldName) {
@@ -206,7 +212,7 @@ export function PartyForm({ token, side, lawyerName, propertyType, property, ter
     save();
   }
 
-  const fieldProps = { values, errors, change, blur };
+  const fieldProps = { values, errors, change, changeFields, blur };
 
   return (
     <Shell saveState={saveState} onRetry={retrySave}>
@@ -335,6 +341,7 @@ type FieldProps = {
   values: FormValues;
   errors: FieldErrors;
   change: (name: FieldName, value: string, options?: { validateNow?: boolean }) => void;
+  changeFields: (patch: Partial<Record<FieldName, string>>) => void;
   blur: (name: FieldName) => void;
 };
 
@@ -445,7 +452,7 @@ function PersonStep(fields: FieldProps) {
             {...fields}
             name="address"
             label="Adresa trvalého bydliště"
-            hint="Ulice a číslo domu, PSČ a obec. Adresa se uvede ve smlouvě a v návrhu na vklad do katastru."
+            hint="Začněte psát ulici a číslo domu a vyberte adresu z nabídky. Uvede se ve smlouvě a v návrhu na vklad do katastru."
           />
         </>
       )}
@@ -463,7 +470,7 @@ function PersonStep(fields: FieldProps) {
             {...fields}
             name="registeredOffice"
             label="Sídlo"
-            hint="Adresa sídla podle obchodního rejstříku."
+            hint="Začněte psát a vyberte adresu sídla podle obchodního rejstříku z nabídky."
           />
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField
@@ -537,7 +544,7 @@ function SpouseStep({ side, property, ...fields }: FieldProps & { side: PartySid
               {...fields}
               name="spouseAddress"
               label="Adresa trvalého bydliště"
-              hint="Ulice a číslo domu, PSČ a obec."
+              hint="Začněte psát a vyberte adresu z nabídky."
             />
           )}
           <div className="grid gap-4 sm:grid-cols-2">
@@ -883,12 +890,43 @@ function TextField({
   );
 }
 
-/**
- * Address input. For now a plain text field stored as an unverified address; RÚIAN autocomplete
- * (later spec) replaces the input inside this component without changing the steps.
- */
-function AddressField(props: BaseFieldProps) {
-  return <TextField {...props} autoComplete="street-address" />;
+/** Address with RÚIAN suggestions; the code and selection time live in `${name}Code` / `${name}VerifiedAt`. */
+function AddressField({
+  name,
+  label,
+  hint,
+  values,
+  errors,
+  changeFields,
+  blur,
+}: BaseFieldProps & { name: "address" | "registeredOffice" | "spouseAddress" }) {
+  const error = errors[name];
+  const code = values[`${name}Code`] || null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <FieldLabel name={name} label={label} />
+      {hint && (
+        <p id={`${name}-hint`} className="-mt-0.5 text-xs text-muted-foreground">
+          {hint}
+        </p>
+      )}
+      <AddressAutocomplete
+        id={name}
+        value={{ text: values[name] ?? "", code, verifiedAt: values[`${name}VerifiedAt`] || null }}
+        onChange={(address) =>
+          changeFields({
+            [name]: address.text,
+            [`${name}Code`]: address.code ?? "",
+            [`${name}VerifiedAt`]: address.verifiedAt ?? "",
+          })
+        }
+        onBlur={() => blur(name)}
+        invalid={!!error}
+        describedBy={describedBy(name, error, hint)}
+      />
+      <FieldError name={name} error={error} />
+    </div>
+  );
 }
 
 function TextAreaField({ name, label, hint, optional, values, errors, change, blur }: BaseFieldProps) {

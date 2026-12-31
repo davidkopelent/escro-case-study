@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
-import { ArrowLeft, Info, TriangleAlert } from "lucide-react";
-import Link from "next/link";
+import { Info, TriangleAlert } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { partySide, type CaseStatus, type Party, type PartySide, type Terms } from "@/db/schema";
+import { partySide, type Address, type CaseStatus, type Party, type PartySide, type Terms } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getCaseForUser, linkState } from "@/lib/cases";
 import {
@@ -49,10 +48,6 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
     <>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-2">
-          <Link href="/admin/pripady" className="flex w-fit items-center gap-1 text-sm text-accent hover:underline">
-            <ArrowLeft aria-hidden className="size-4" />
-            Případy
-          </Link>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-semibold tracking-tight">{property.address.text}</h1>
             {/* Cancelled is struck through here in the detail, not in the list. */}
@@ -88,7 +83,7 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
           <h2 className="font-semibold">Nemovitost</h2>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
             <Item label="Adresa">
-              {property.address.text} {!property.address.verified && <Badge variant="outline">neověřeno v RÚIAN</Badge>}
+              <AddressValue address={property.address} />
             </Item>
             {property.unitNumber && <Item label="Číslo jednotky">{property.unitNumber}</Item>}
             {property.commonPartsShare && <Item label="Podíl na spol. částech">{property.commonPartsShare}</Item>}
@@ -310,7 +305,7 @@ function PartyDetails({
             </Item>
             <Item label="Datum narození">{formatIsoDate(person.birthDate)}</Item>
             <Item label="Trvalé bydliště">
-              <AddressValue text={person.address.text} verified={person.address.verified} />
+              <AddressValue address={person.address} />
             </Item>
           </>
         ) : (
@@ -318,7 +313,7 @@ function PartyDetails({
             <Item label="Společnost">{person.companyName}</Item>
             <Item label="IČO">{person.ico}</Item>
             <Item label="Sídlo">
-              <AddressValue text={person.registeredOffice.text} verified={person.registeredOffice.verified} />
+              <AddressValue address={person.registeredOffice} />
             </Item>
             <Item label="Jedná">
               {person.representative.name}, {person.representative.role}
@@ -344,11 +339,7 @@ function PartyDetails({
               </Item>
               <Item label="Datum narození">{formatIsoDate(spouse.birthDate)}</Item>
               <Item label="Trvalé bydliště">
-                {spouse.sameAddressAsParty ? (
-                  "stejné jako strana"
-                ) : (
-                  <AddressValue text={spouse.address.text} verified={spouse.address.verified} />
-                )}
+                {spouse.sameAddressAsParty ? "stejné jako strana" : <AddressValue address={spouse.address} />}
               </Item>
               <Item label="E-mail">
                 {spouse.email ? <span className="break-all">{spouse.email}</span> : <Missing />}
@@ -400,10 +391,21 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-function AddressValue({ text, verified }: { text: string; verified: boolean }) {
+/** Address with its RÚIAN state: verified (code and time on hover) or entered manually. */
+function AddressValue({ address }: { address: Address }) {
   return (
     <>
-      {text} {!verified && <Badge variant="outline">neověřeno v RÚIAN</Badge>}
+      {address.text}{" "}
+      {address.verified ? (
+        <Badge
+          variant="success"
+          title={`Kód adresního místa ${address.ruianCode}${address.verifiedAt ? `, ověřeno ${formatDateTime(new Date(address.verifiedAt))}` : ""}`}
+        >
+          ověřeno v RÚIAN
+        </Badge>
+      ) : (
+        <Badge variant="outline">neověřeno</Badge>
+      )}
     </>
   );
 }

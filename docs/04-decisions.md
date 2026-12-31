@@ -176,7 +176,7 @@ Login nemá omezení počtu pokusů ani CSRF token navíc (Server Actions kontro
 - Plnoletost se kontroluje u strany, u manžela/manželky jen platné datum v minulosti (uzavřením manželství se nabývá svéprávnosti i před 18. rokem).
 - PENB jako otázka ano/ne („Máte průkaz…?“) místo zaškrtnutí potvrzení, aby strana mohla pravdivě odpovědět i „ne“; advokát pak poradí.
 - Termín předání (prodávající) a složení do úschovy (kupující) nesmí být v minulosti; s lhůtou pro úhradu se termín složení jen zobrazí jako nápověda, nevynucuje se.
-- Adresy se zatím zadávají ručně a ukládají jako neověřené (`ruianCode: null, verified: false`); pole je samostatná komponenta `AddressField`, kterou RÚIAN autocomplete nahradí bez změny kroků.
+- Adresy se vybírají z RÚIAN (spec 07), s ručním zadáním jako záložní možností; pole je samostatná komponenta `AddressField`.
 - Telefon se ukládá bez mezer (+420777123456), IBAN velkými písmeny bez mezer.
 - Odkaz zrušeného případu ukazuje stejnou obrazovku jako neplatný odkaz („neplatný, nebo ho advokát zrušil“); expirovaný odkaz má vlastní obrazovku a rozpracované údaje zůstanou pro nový odkaz.
 - Souhlas se zpracováním údajů se ukládá jako čas (`consentAt`) v odeslaných datech.
@@ -201,3 +201,13 @@ Login nemá omezení počtu pokusů ani CSRF token navíc (Server Actions kontro
 - U manžela/manželky volba „Stejné trvalé bydliště jako já“ (adresa se uloží jako kopie adresy strany s příznakem `sameAddressAsParty`); e-mail a telefon manžela/manželky jsou nepovinné.
 - Datum složení do úschovy po lhůtě z podmínek je jen varování ve formuláři (a upozornění v detailu), ne chyba.
 - Potvrzení po odeslání ukazuje čas odeslání a text bez rodového oslovení („Údaje jsme odeslali vašemu advokátovi.“, dále jen jméno advokáta).
+
+## RÚIAN: proxy, cache a ověření kódu na serveru
+**Rozhodnutí:**
+- Prohlížeč volá jen vlastní proxy `/api/ruian/suggest`, nikdy ČÚZK. Proxy má timeout 3 s, cache 24 h v paměti instance a `Cache-Control: s-maxage=86400` pro CDN; vrací jednotný tvar `{ label, code }`. Proxy je veřejná (formulář strany je bez přihlášení), přijímá jen dotazy o 3–120 znacích.
+- Kód adresního místa, který pošle prohlížeč, server před uložením ověří: zavolá RÚIAN s textem adresy a kód se musí vrátit pro přesně tento text. Upravený text, podvržený kód nebo výpadek ČÚZK při uložení znamenají `verified: false` (při výpadku se kód ponechá pro advokáta). Uložení se nikdy nezablokuje.
+- Jakákoli úprava vybrané adresy v poli zruší výběr, takže se ukládá jen přesný snapshot z RÚIAN, nebo ruční (neověřený) text.
+- Čas ověření (`verifiedAt`) je čas výběru v prohlížeči, pokud server kód potvrdí.
+**Proč:** Ověřená adresa jde do smlouvy a návrhu na vklad; příznak „ověřeno“ proto nesmí jít nastavit z prohlížeče. Spec požaduje, aby nedostupnost ČÚZK formulář nikdy nezablokovala. Cache šetří veřejnou službu a zrychlí opakované dotazy.
+**Alternativa:** Volat ČÚZK přímo z prohlížeče — bez timeoutu a cache, závislost klienta na cizí službě a CORS; nebo věřit kódu z prohlížeče — šlo by podvrhnout ověřenou adresu.
+**Známé omezení:** Demo případy ze seedu mají adresy zadané ručně, proto se zobrazují jako neověřené.

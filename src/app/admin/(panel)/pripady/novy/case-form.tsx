@@ -3,6 +3,7 @@
 import { CircleCheck, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import { AddressAutocomplete, type AddressInputValue } from "@/components/address-autocomplete";
 import { AmountInput } from "@/components/amount-input";
 import { CopyLink } from "@/components/copy-link";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -73,6 +74,7 @@ export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
   const [propertyType, setPropertyType] = useState<PropertyType>("flat");
   const [currency, setCurrency] = useState<Currency>("CZK");
   const [emails, setEmails] = useState({ seller: "", buyer: "" });
+  const [address, setAddress] = useState<AddressInputValue>({ text: "", code: null, verifiedAt: null });
 
   // Server-side validation errors (should be rare, the client validates the same schema): jump to the first one.
   const [handledState, setHandledState] = useState(state);
@@ -186,8 +188,22 @@ export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
       </div>
 
       <div hidden={step !== 1} className="flex flex-col gap-4">
-        <Field label="Adresa nemovitosti" name="address" required error={errors.address} hint="Zatím se zadává ručně, ověření přes RÚIAN přibude později.">
-          <Input {...field("address")} placeholder="např. Vinohradská 1234/56, 120 00 Praha 2" />
+        <Field
+          label="Adresa nemovitosti"
+          name="address"
+          required
+          error={errors.address}
+          hint="Začněte psát a vyberte adresu z RÚIAN. Pokud ji nenajdete, napište ji celou ručně."
+        >
+          <AddressAutocomplete
+            id="address"
+            name="address"
+            value={address}
+            onChange={setAddress}
+            invalid={!!errors.address}
+            describedBy={errors.address ? "address-error" : undefined}
+            placeholder="např. Vinohradská 1234/56, 120 00 Praha 2"
+          />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           {propertyType === "flat" ? (
@@ -391,7 +407,10 @@ function PropertyItems({ data }: { data: CaseFormData }) {
   return (
     <>
       <Item label="Typ">{propertyTypeLabels[data.propertyType]}</Item>
-      <Item label="Adresa">{data.address}</Item>
+      <Item label="Adresa">
+        {data.address}
+        {data.addressCode ? " (ověřeno v RÚIAN)" : " (zadáno ručně, neověřeno)"}
+      </Item>
       {data.propertyType === "flat" ? (
         <>
           <Item label="Číslo jednotky">{data.unitNumber}</Item>

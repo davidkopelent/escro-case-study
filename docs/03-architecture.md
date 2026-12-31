@@ -42,9 +42,10 @@ Poznámky:
 - V produkci by přihlášení nahradilo SSO a dvoufaktorové ověření; pro case study stačí jednoduchý login, aby byl kód čitelný.
 
 ## RÚIAN integrace
-- Endpoint proxy `GET /api/ruian/suggest?text=...` volá ČÚZK GeocodeSOE suggest nad adresními místy a vrací návrhy adres s kódem adresního místa.
-- Cache odpovědí 24 h, timeout 3 s; při chybě nebo prázdném výsledku UI nabídne ruční zadání adresy.
-- Ukládá se kód adresního místa, snapshot textu adresy, čas ověření a příznak `verified`.
+- Endpoint proxy `GET /api/ruian/suggest?text=...` (`src/app/api/ruian/suggest/route.ts`, veřejný kvůli formuláři strany) volá ČÚZK GeocodeSOE suggest nad adresními místy a vrací `{ suggestions: [{ label, code }] }` (max. 8, jen typ `AdresniMisto`). Dotaz 3–120 znaků, jinak 400; výpadek ČÚZK → 502.
+- Timeout 3 s; cache 24 h v paměti instance (`src/lib/ruian.ts`) a `Cache-Control: s-maxage=86400` pro CDN Vercelu. Chybové odpovědi se necachují.
+- Komponenta `AddressAutocomplete` (ARIA combobox) se používá pro adresu nemovitosti v průvodci založením a pro trvalé bydliště, sídlo a adresu manžela/manželky ve formuláři strany. Návrhy od 3 znaků, debounce 300 ms, šipky + Enter, Esc.
+- Ukládá se kód adresního místa, snapshot textu adresy, čas výběru (`verifiedAt`) a příznak `verified`. Kód z prohlížeče je jen tvrzení: server ho před uložením ověří dotazem na RÚIAN s textem adresy (kód se musí vrátit pro přesně tento text); jinak, nebo při výpadku služby, se adresa uloží jako neověřená.
 
 ## Audit
 Každá změna údajů, stavu případu a vygenerování/revokace linku se zapisuje do `audit_log` s uživatelem a časem. Akce strany přes link (`party.form_started`, `party.submitted`) a automatická změna stavu (`case.status_changed`) mají `user_id` null; detail obsahuje stranu, nikdy osobní údaje. Advokátovy akce: `case.reviewed` (s počtem upozornění v době kontroly) a `party.reopened` (otevření formuláře k opravě). V detailu případu je audit log viditelný advokátovi i Escro adminovi.
