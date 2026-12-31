@@ -53,44 +53,48 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  /* Brand accent (the only accent color): muted petrol. */
-  --primary: oklch(0.45 0.085 205);
-  --primary-foreground: oklch(0.985 0 0);
-  /* Case status colors, used only by status badges. */
-  --warning: oklch(0.95 0.06 85);
-  --warning-foreground: oklch(0.42 0.09 65);
-  --success: oklch(0.95 0.05 150);
-  --success-foreground: oklch(0.4 0.09 150);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.6 0.085 205);
+  /* Palette inspired by the public Escro website: calm green-grey, flat cards.
+     Values from docs/specs/03-design-tokens.md, tuned where needed for WCAG AA. */
+  --background: #f4f5ef;
+  --foreground: #2f3e3a;
+  --card: #ffffff;
+  --card-foreground: #2f3e3a;
+  --popover: #ffffff;
+  --popover-foreground: #2f3e3a;
+  --primary: #475c55;
+  --primary-foreground: #ffffff;
+  --secondary: #e8efea;
+  --secondary-foreground: #2f3e3a;
+  --muted: #e8efea;
+  /* Spec: #64748B; darkened to pass AA (4.5:1) on the page background and muted surfaces. */
+  --muted-foreground: #5e6b7d;
+  --accent: #5b6f67;
+  --accent-foreground: #ffffff;
+  --destructive: #b91c1c;
+  --border: #e1e6e0;
+  /* Input outlines need 3:1 against the surface (WCAG 1.4.11), more than card borders. */
+  --input: #858f8a;
+  --ring: #5b6f67;
+  /* Case status badges (light background, dark text). */
+  --warning: #f5eedc;
+  --warning-foreground: #7a6420;
+  --success: #dce8dd;
+  --success-foreground: #2f5d3a;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  /* Cards 12 px; buttons and inputs use --radius-md (~10 px). */
+  --radius: 0.75rem;
+  --sidebar: #f4f5ef;
+  --sidebar-foreground: #2f3e3a;
+  --sidebar-primary: #475c55;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e8efea;
+  --sidebar-accent-foreground: #2f3e3a;
+  --sidebar-border: #e1e6e0;
+  --sidebar-ring: #5b6f67;
 }
 
 .dark {

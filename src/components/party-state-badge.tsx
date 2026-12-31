@@ -1,9 +1,9 @@
 import { Badge } from "@/components/ui/badge";
 import type { LinkState } from "@/lib/cases";
 
-const states: Record<LinkState, { label: string; variant: "muted" | "outline" | "destructive" | "success" }> = {
+const states: Record<LinkState, { label: string; variant: "muted" | "warning" | "destructive" | "success" }> = {
   none: { label: "Bez odkazu", variant: "muted" },
-  active: { label: "Čeká na vyplnění", variant: "outline" },
+  active: { label: "Čeká na vyplnění", variant: "warning" },
   expired: { label: "Odkaz vypršel", variant: "destructive" },
   submitted: { label: "Odesláno", variant: "success" },
 };

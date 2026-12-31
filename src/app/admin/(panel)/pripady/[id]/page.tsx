@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PartyStateBadge } from "@/components/party-state-badge";
 import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth";
 import { getCaseForUser, linkState, sellerSpouseMissing } from "@/lib/cases";
 import {
@@ -38,12 +40,16 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
   return (
     <>
       <div className="flex flex-col gap-2">
-        <Link href="/admin/pripady" className="text-sm text-muted-foreground hover:text-foreground">
-          ← Případy
+        <Link href="/admin/pripady" className="flex w-fit items-center gap-1 text-sm text-accent hover:underline">
+          <ArrowLeft aria-hidden className="size-4" />
+          Případy
         </Link>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">{property.address.text}</h1>
-          <Badge variant={caseStatusBadge[found.status]}>{caseStatusLabels[found.status]}</Badge>
+          {/* Cancelled is struck through here in the detail, not in the list. */}
+          <Badge variant={caseStatusBadge[found.status]} className={cancelled ? "line-through" : undefined}>
+            {caseStatusLabels[found.status]}
+          </Badge>
         </div>
         <p className="text-sm text-muted-foreground">
           {propertyTypeLabels[found.propertyType]} · advokát {found.lawyer.name} · založeno{" "}
@@ -52,7 +58,7 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
       </div>
 
       {spouseMissing && (
-        <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm">
+        <div role="alert" className="rounded-lg border border-destructive/40 bg-card p-4 text-sm">
           <p className="font-medium text-destructive">Nesrovnalost: chybí manžel/manželka prodávajícího</p>
           <p className="mt-1">
             Podle listu vlastnictví je nemovitost ve společném jmění manželů, ale prodávající ve formuláři neuvedl
@@ -62,8 +68,8 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
       )}
 
       <div className="grid gap-6 md:grid-cols-2">
-        <section className="rounded-lg border p-4">
-          <h2 className="mb-3 font-semibold">Nemovitost</h2>
+        <Card className="gap-3 p-4">
+          <h2 className="font-semibold">Nemovitost</h2>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
             <Item label="Adresa">
               {property.address.text}{" "}
@@ -81,10 +87,10 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
             <Item label="Obec">{property.municipality}</Item>
             <Item label="Vlastnictví">{property.ownership ? ownershipLabels[property.ownership] : "—"}</Item>
           </dl>
-        </section>
+        </Card>
 
-        <section className="rounded-lg border p-4">
-          <h2 className="mb-3 font-semibold">Podmínky</h2>
+        <Card className="gap-3 p-4">
+          <h2 className="font-semibold">Podmínky</h2>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
             <Item label="Kupní cena">{formatMoney(terms.price.amount, terms.price.currency)}</Item>
             <Item label="Záloha">{terms.deposit ? formatMoney(terms.deposit.amount, terms.price.currency) : "—"}</Item>
@@ -92,7 +98,7 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
             <Item label="Způsob úhrady">{terms.paymentMethod}</Item>
             <Item label="Typ úschovy">{terms.escrowType}</Item>
           </dl>
-        </section>
+        </Card>
       </div>
 
       <section className="flex flex-col gap-4">
@@ -101,7 +107,7 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
           {parties.map((party) => {
             const state = linkState(party);
             return (
-              <div key={party.side} className="flex flex-col gap-3 rounded-lg border p-4">
+              <Card key={party.side} className="gap-3 p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h3 className="font-medium">Odkaz pro {partySideGenitive[party.side]}</h3>
@@ -125,7 +131,7 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
                   hasActiveLink={state === "active"}
                   disabled={cancelled}
                 />
-              </div>
+              </Card>
             );
           })}
         </div>

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Brand } from "@/components/brand";
 import { findPartyByToken } from "@/lib/cases";
 import { partySideGenitive } from "@/lib/labels";
 
@@ -14,7 +15,7 @@ export default async function PartyFormPage({ params }: PageProps<"/formular/[to
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-4 px-4 py-16">
-      <p className="text-lg font-semibold tracking-tight text-primary">Escro</p>
+      <Brand />
       {party ? (
         <>
           <h1 className="text-2xl font-semibold tracking-tight">Odkaz je platný</h1>

@@ -65,7 +65,7 @@ export function PartyLinkControls({
       ) : null}
 
       {state.status === "revoked" && (
-        <p role="status" className="rounded-lg border bg-muted p-3 text-sm">
+        <p role="status" className="rounded-md bg-secondary p-3 text-sm">
           Odkaz pro {who} byl zrušen. Strana se přes něj už nedostane k formuláři.
         </p>
       )}

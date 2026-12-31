@@ -146,8 +146,13 @@ Login nemá omezení počtu pokusů ani CSRF token navíc (Server Actions kontro
 **Proč:** Odkaz z bezpečnostních důvodů nejde znovu zobrazit (v DB je jen hash), takže regenerace je jediná cesta k odkazu z detailu — a zároveň tiše zneplatní odkaz, který strana možná už má.
 **Alternativa:** Regenerace bez potvrzení — rychlejší, ale snadno se omylem zneplatní odeslaný odkaz.
 
-## Barvy stavů jako sémantické tokeny
-**Rozhodnutí:** Akcentní barva značky je tlumená petrolejová (`--primary`); stavy případu mají vlastní varianty `Badge` přes tokeny `--warning` a `--success` v `globals.css` (založeno: obrys, čeká na strany: warning, vyplněno: akcent, zkontrolováno: success, zrušeno: tlumené).
-**Proč:** Pravidla v `AGENTS.md`: jedna akcentní barva, barvy jen přes sémantické tokeny, stav vždy jako Badge s vlastní variantou.
-**Alternativa:** Paletové třídy přímo v komponentách — v rozporu s pravidly a hůř se mění.
+## Vizuální styl podle webu Escra
+**Rozhodnutí:** Tokeny v `globals.css` podle `docs/specs/03-design-tokens.md`: teplé lomené bílé pozadí, zelenošedá primární barva `#475C55`, bílé ploché karty s tenkým ohraničením (12 px), tlačítka a vstupy 44 px se zaoblením ~10 px, vlastní jednoduchá značka (ikona štítu + „Escro“), ne logo Escra. Stavy případu: založeno zelenošedá, čeká na strany žlutá, vyplněno zelená, zkontrolováno plná primární, zrušeno šedý obrys (přeškrtnuté jen v detailu).
+**Odchylky od hodnot ve specu kvůli WCAG AA:**
+- `--muted-foreground` `#5E6B7D` místo `#64748B` — původní má na pozadí stránky 4,34:1 a na tlumené ploše 4,07:1, nový 4,94:1 a 4,64:1.
+- `--input` `#858F8A` (spec ho neuvádí) — ohraničení vstupů potřebuje 3:1 proti okolí (WCAG 1.4.11); `--border` `#E1E6E0` má jen 1,27:1, proto zůstal jen pro karty a linky.
+- `--destructive` `#B91C1C` — chybové texty 5,9:1 na pozadí stránky.
+- „Zrušeno“ a „Bez odkazu“ jsou šedý obrys, ne plná tlumená plocha: `--muted` je ve specu stejný odstín jako `--secondary`, takže by „Zrušeno“ nešlo odlišit od „Založeno“. Stav strany „Čeká na vyplnění“ je žlutý jako „Čeká na strany“.
+**Proč:** Aplikace má vypadat jako součást Escra; všechny barvy přes sémantické tokeny podle `AGENTS.md`. Kontrast všech badge ověřen na vykreslené stránce (nejnižší 4,94:1).
+**Alternativa:** Ponechat výchozí černobílý shadcn vzhled — generický, neodpovídá značce.
 

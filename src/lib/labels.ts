@@ -9,11 +9,11 @@ export const caseStatusLabels: Record<CaseStatus, string> = {
 };
 
 /** Badge variant per status, so every status is visually distinct (AGENTS.md: status always as Badge). */
-export const caseStatusBadge: Record<CaseStatus, "outline" | "warning" | "info" | "success" | "muted"> = {
-  created: "outline",
+export const caseStatusBadge: Record<CaseStatus, "neutral" | "warning" | "success" | "default" | "muted"> = {
+  created: "neutral",
   waiting_parties: "warning",
-  filled: "info",
-  reviewed: "success",
+  filled: "success",
+  reviewed: "default",
   cancelled: "muted",
 };
 

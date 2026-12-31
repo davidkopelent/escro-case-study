@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth";
 import { roleLabels } from "@/lib/labels";
@@ -13,9 +14,8 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
       <header className="border-b">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <nav className="flex items-center gap-6">
-            <Link href="/admin/pripady" className="flex items-baseline gap-2">
-              <span className="text-lg font-semibold tracking-tight text-primary">Escro</span>
-              <span className="text-sm text-muted-foreground">Administrace</span>
+            <Link href="/admin/pripady" className="rounded-md">
+              <Brand subtitle="Administrace" />
             </Link>
             <Link href="/admin/pripady" className="text-sm text-muted-foreground hover:text-foreground">
               Případy

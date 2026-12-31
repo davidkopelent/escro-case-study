@@ -1,5 +1,6 @@
 "use client";
 
+import { CircleCheck, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { AmountInput } from "@/components/amount-input";
@@ -57,7 +58,7 @@ const LAST = STEPS.length - 1;
 const stepOf = (field: string) => Math.max(0, STEPS.findIndex((s) => (s.fields as readonly string[]).includes(field)));
 
 const selectClass =
-  "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive";
+  "h-11 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive";
 
 export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
   const requireLawyer = lawyers !== null;
@@ -141,7 +142,7 @@ export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
   const sameEmails = emails.seller.trim() !== "" && emails.seller.trim().toLowerCase() === emails.buyer.trim().toLowerCase();
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} noValidate className="flex flex-col gap-6">
+    <form ref={formRef} onSubmit={onSubmit} noValidate className="flex flex-col gap-6 rounded-lg border bg-card p-6">
       <Progress step={step} />
 
       <div className="flex flex-col gap-1">
@@ -162,7 +163,7 @@ export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
             {(["flat", "house"] as const).map((type) => (
               <label
                 key={type}
-                className="flex cursor-pointer flex-col gap-1 rounded-lg border p-6 transition-colors hover:bg-muted/50 has-checked:border-primary has-checked:bg-primary/5 has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+                className="flex cursor-pointer flex-col gap-1 rounded-lg border bg-card p-6 transition-colors hover:bg-secondary/60 has-checked:border-primary has-checked:bg-secondary has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
               >
                 <input
                   type="radio"
@@ -350,7 +351,8 @@ function Progress({ step }: { step: number }) {
 
 function SameEmailWarning() {
   return (
-    <p role="status" className="rounded-lg border border-warning-foreground/30 bg-warning p-3 text-sm text-warning-foreground">
+    <p role="status" className="flex items-start gap-2 rounded-md bg-warning p-3 text-sm text-warning-foreground">
+      <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
       Prodávající i kupující mají stejný e-mail. Pokud je to záměr, můžete pokračovat; jinak e-mail opravte.
     </p>
   );
@@ -425,7 +427,7 @@ function TermsItems({ data }: { data: CaseFormData }) {
 function SummarySection({ title, onEdit, children }: { title: string; onEdit: () => void; children: React.ReactNode }) {
   return (
     <section className="rounded-lg border p-4">
-      <div className="mb-3 flex items-center justify-between gap-4">
+      <div className="mb-2 flex items-center justify-between gap-4">
         <h3 className="font-medium">{title}</h3>
         <Button type="button" variant="ghost" size="sm" onClick={onEdit}>
           Upravit
@@ -448,8 +450,9 @@ function CreatedCase({
   lawyerName?: string;
 }) {
   return (
-    <div className="flex flex-col gap-6">
-      <div role="status" className="rounded-lg border border-success-foreground/30 bg-success p-4 text-success-foreground">
+    <div className="flex flex-col gap-6 rounded-lg border bg-card p-6">
+      <div role="status" className="flex items-center gap-2 rounded-lg bg-success p-4 text-success-foreground">
+        <CircleCheck aria-hidden className="size-5 shrink-0" />
         <p className="font-medium">Případ je založený a odkazy pro strany jsou připravené.</p>
       </div>
 

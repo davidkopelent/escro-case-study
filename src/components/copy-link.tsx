@@ -1,5 +1,6 @@
 "use client";
 
+import { Check, Copy } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +38,7 @@ export function CopyLink({ path, label, id }: { path: string; label: string; id?
           className="font-mono text-xs"
         />
         <Button type="button" variant="outline" onClick={copy}>
+          {copied ? <Check aria-hidden data-icon="inline-start" /> : <Copy aria-hidden data-icon="inline-start" />}
           {copied ? "Zkopírováno" : "Kopírovat"}
         </Button>
       </div>
