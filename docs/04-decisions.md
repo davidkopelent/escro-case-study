@@ -181,3 +181,23 @@ Login nemá omezení počtu pokusů ani CSRF token navíc (Server Actions kontro
 - Odkaz zrušeného případu ukazuje stejnou obrazovku jako neplatný odkaz („neplatný, nebo ho advokát zrušil“); expirovaný odkaz má vlastní obrazovku a rozpracované údaje zůstanou pro nový odkaz.
 - Souhlas se zpracováním údajů se ukládá jako čas (`consentAt`) v odeslaných datech.
 **Proč:** Odpovídá právní praxi a zadání (laik vyplňuje jednou, co neví, doplní advokát) bez přidání polí nad rámec specu.
+
+## Detail případu: kontrolu označuje jen advokát případu
+**Rozhodnutí:** Akci „Označit jako zkontrolováno“ vidí a smí provést jen advokát, kterému případ patří, a jen ve stavu „Vyplněno oběma stranami“. Escro admin vidí detail stejně, místo akce poznámku, že případ označí advokát. Server to vynucuje (role, vlastnictví případu, podmíněný update `status = 'filled'`); audit log `case.reviewed` ukládá i počet upozornění v době kontroly.
+**Proč:** `AGENTS.md`: `escro_admin` obsah nemění; tabulka rolí v `docs/02-technical-specification.md` dává kontrolu jen advokátovi. Upozornění kontrolu neblokují, rozhoduje advokát.
+
+## Opravy odeslaných údajů: nový odkaz otevře formulář k opravě
+**Rozhodnutí:** U strany, která už odeslala, má tlačítko odkazu text „Otevřít formulář k opravě“ a potvrzovací dialog. Nový odkaz vrátí odeslané údaje do draftu (bez souhlasu, ten strana udělí znovu), stav strany se změní na rozpracováno a případ ve stavu „Vyplněno“ nebo „Zkontrolováno“ se vrátí na „Čeká na strany“. Po novém odeslání se případ znovu přepne na „Vyplněno oběma stranami“. Vše je v audit logu (`party.reopened`, `case.status_changed`).
+**Proč:** Spec 06 počítá s tím, že opravy řeší strana přes nový odkaz, editace advokátem je mimo rozsah. Dosud nový odkaz pro odeslanou stranu zobrazil jen potvrzení, takže oprava nešla.
+**Alternativa:** Editace údajů advokátem v adminu — mimo rozsah specu.
+
+## Číslo účtu: jedna hláška a minimum 6 číslic
+**Rozhodnutí:** Každé neplatné číslo účtu (formát, kontrolní součet, krátké číslo, neplatný IBAN) dostane stejnou hlášku s příkladem formátu. Základní část českého čísla musí mít 6–10 číslic a aspoň dvě nenulové; u IBAN se kontroluje mod 97, u CZ/SK IBAN navíc délka a mod 11 vnořeného českého čísla.
+**Proč:** UX revize: různé hlášky pro různé chyby mátly a krátká čísla typu 123/0800 procházela, protože náhodou splní mod 11. Vyhláška připouští i dvoumístné číslo, v praxi se ale nepoužívají; riziko odmítnutí skutečného účtu je menší než riziko překlepu, který projde.
+
+## Formulář strany: úpravy z UX revize
+**Rozhodnutí:**
+- E-mail strany se předvyplní e-mailem, který zadal advokát při založení; strana ho může změnit.
+- U manžela/manželky volba „Stejné trvalé bydliště jako já“ (adresa se uloží jako kopie adresy strany s příznakem `sameAddressAsParty`); e-mail a telefon manžela/manželky jsou nepovinné.
+- Datum složení do úschovy po lhůtě z podmínek je jen varování ve formuláři (a upozornění v detailu), ne chyba.
+- Potvrzení po odeslání ukazuje čas odeslání a text bez rodového oslovení („Údaje jsme odeslali vašemu advokátovi.“, dále jen jméno advokáta).

@@ -28,14 +28,17 @@ function mod11(part: string): boolean {
   return sum % 11 === 0;
 }
 
-const czechAccountPattern = /^(?:(\d{1,6})-)?(\d{2,10})\/(\d{4})$/;
+// The standard allows a 2-digit base number, but such short numbers are practically never real accounts and
+// short typos often pass mod 11 (e.g. 123/0800); the form requires at least 6 digits. See docs/04-decisions.md.
+const czechAccountPattern = /^(?:(\d{1,6})-)?(\d{6,10})\/(\d{4})$/;
 
 export function isValidCzechAccount(value: string): boolean {
   const match = czechAccountPattern.exec(value);
   if (!match) return false;
   const [, prefix, number] = match;
   if (prefix && !mod11(prefix)) return false;
-  return /[1-9]/.test(number) && mod11(number);
+  // The base number must contain at least two non-zero digits (ČNB vyhláška č. 169/2011 Sb.).
+  return (number.match(/[1-9]/g) ?? []).length >= 2 && mod11(number);
 }
 
 export function isValidIban(value: string): boolean {
@@ -45,7 +48,14 @@ export function isValidIban(value: string): boolean {
   // Piecewise mod 97, the number is too long for a float.
   let remainder = 0;
   for (const digit of numeric) remainder = (remainder * 10 + Number(digit)) % 97;
-  return remainder === 1;
+  if (remainder !== 1) return false;
+  // Czech and Slovak IBANs carry a domestic account (bank code, prefix, number): check its mod 11 too.
+  if (value.startsWith("CZ") || value.startsWith("SK")) {
+    if (value.length !== 24) return false;
+    const [bank, prefix, number] = [value.slice(4, 8), value.slice(8, 14), value.slice(14)];
+    return isValidCzechAccount(`${prefix}-${number}/${bank}`);
+  }
+  return true;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -108,30 +118,16 @@ const ico = required("Vyplňte IČO.")
       .refine(isValidIco, "IČO není platné. Zkontrolujte, prosím, zda je opsané správně."),
   );
 
+const ACCOUNT_ERROR =
+  "Číslo účtu není platné. Zadejte ho ve tvaru 123456789/0800 (případně s předčíslím 19-123456789/0800) nebo jako IBAN a zkontrolujte, zda je opsané správně.";
+
+/** Czech account or IBAN; any invalid value (format or checksum) gets the same message. */
 const bankAccount = required("Vyplňte číslo účtu.")
   .transform((value) => value.replace(/\s/g, "").toUpperCase())
   .pipe(
-    z.string().superRefine((value, ctx) => {
-      if (/^[A-Z]{2}/.test(value)) {
-        if (!isValidIban(value))
-          ctx.addIssue({
-            code: "custom",
-            message: "IBAN není platný. Zkontrolujte, prosím, zda je opsaný správně.",
-          });
-        return;
-      }
-      if (!czechAccountPattern.test(value)) {
-        ctx.addIssue({
-          code: "custom",
-          message: "Zadejte číslo účtu ve tvaru 123456789/0800, případně s předčíslím 19-123456789/0800, nebo IBAN.",
-        });
-      } else if (!isValidCzechAccount(value)) {
-        ctx.addIssue({
-          code: "custom",
-          message: "Číslo účtu neprošlo kontrolou. Zkontrolujte, prosím, zda je opsané správně.",
-        });
-      }
-    }),
+    z
+      .string()
+      .refine((value) => (/^[A-Z]{2}/.test(value) ? isValidIban(value) : isValidCzechAccount(value)), ACCOUNT_ERROR),
   );
 
 const address = (message: string) => required(message).min(5, "Zadejte celou adresu včetně PSČ a obce.");
@@ -140,6 +136,16 @@ const choice = <T extends readonly [string, ...string[]]>(values: T, message: st
   z.enum(values, { error: message });
 
 const yesNo = (message: string) => choice(["yes", "no"], message);
+
+/** An optional field: empty is fine, a filled value must pass the schema. */
+const optional = (schema: z.ZodType<string>) =>
+  z.string().transform((value, ctx) => {
+    if (value.trim() === "") return "";
+    const result = schema.safeParse(value);
+    if (result.success) return result.data;
+    ctx.addIssue({ code: "custom", message: result.error.issues[0]?.message ?? "Zkontrolujte zadanou hodnotu." });
+    return z.NEVER;
+  });
 
 // Literal list here instead of importing from the database schema, so the client bundle stays small.
 export const financingValues = ["own", "mortgage", "combination"] as const;
@@ -168,8 +174,9 @@ const fieldSchemas = {
   spouseLastName: required("Vyplňte příjmení manžela nebo manželky."),
   spouseBirthDate,
   spouseAddress: address("Vyplňte adresu trvalého bydliště manžela nebo manželky."),
-  spouseEmail: email,
-  spousePhone: phone,
+  spouseSameAddress: z.string(),
+  spouseEmail: optional(email),
+  spousePhone: optional(phone),
   // Step 4: role-specific
   bankAccount,
   defectMortgage: yesNo("Odpovězte prosím ano, nebo ne."),
@@ -226,9 +233,16 @@ export function stepFields(step: StepId, side: PartySide, values: FormValues): F
       return ["personType"];
     case "spouse":
       if (values.personType === "legal") return [];
-      return values.sjm === "yes"
-        ? ["sjm", "spouseFirstName", "spouseLastName", "spouseBirthDate", "spouseAddress", "spouseEmail", "spousePhone"]
-        : ["sjm"];
+      if (values.sjm !== "yes") return ["sjm"];
+      return [
+        "sjm",
+        "spouseFirstName",
+        "spouseLastName",
+        "spouseBirthDate",
+        ...(values.spouseSameAddress === "on" ? [] : (["spouseAddress"] as const)),
+        "spouseEmail",
+        "spousePhone",
+      ];
     case "role":
       return side === "seller"
         ? [
@@ -309,7 +323,12 @@ export type PartyData = {
       };
   /** SJM answer; null for legal persons. */
   communityProperty: boolean | null;
-  spouse?: Person;
+  spouse?: Omit<Person, "email" | "phone"> & {
+    /** The party chose "same address as me"; `address` then holds a copy of the party's address. */
+    sameAddressAsParty: boolean;
+    email: string | null;
+    phone: string | null;
+  };
   bankAccount: string;
   seller?: {
     defects: {
@@ -378,13 +397,15 @@ export function validatePartyForm(side: PartySide, values: FormValues): Validati
   };
 
   if (natural && yes("sjm")) {
+    const sameAddress = values.spouseSameAddress === "on";
     data.spouse = {
       firstName: v("spouseFirstName"),
       lastName: v("spouseLastName"),
       birthDate: v("spouseBirthDate"),
-      address: manualAddress(v("spouseAddress")),
-      email: v("spouseEmail"),
-      phone: v("spousePhone"),
+      address: manualAddress(sameAddress ? v("address") : v("spouseAddress")),
+      sameAddressAsParty: sameAddress,
+      email: v("spouseEmail") || null,
+      phone: v("spousePhone") || null,
     };
   }
 
@@ -408,4 +429,61 @@ export function validatePartyForm(side: PartySide, values: FormValues): Validati
   }
 
   return { ok: true, data };
+}
+
+/**
+ * Maps submitted data back to flat form values, so a party whose form the lawyer reopened continues
+ * with what it sent. Consent is left out on purpose: the party confirms it again before resubmitting.
+ */
+export function toFormValues(data: PartyData): Record<string, string> {
+  const values: Record<string, string> = {
+    confirmation: data.confirmation.status,
+    personType: data.person.type,
+    email: data.person.email,
+    phone: data.person.phone,
+    bankAccount: data.bankAccount,
+  };
+  const yesNo = (value: boolean) => (value ? "yes" : "no");
+  if (data.confirmation.status === "discrepancy") values.discrepancyNote = data.confirmation.note;
+  if (data.person.type === "natural") {
+    Object.assign(values, {
+      firstName: data.person.firstName,
+      lastName: data.person.lastName,
+      birthDate: data.person.birthDate,
+      address: data.person.address.text,
+      sjm: yesNo(Boolean(data.communityProperty)),
+    });
+  } else {
+    Object.assign(values, {
+      companyName: data.person.companyName,
+      ico: data.person.ico,
+      registeredOffice: data.person.registeredOffice.text,
+      representativeName: data.person.representative.name,
+      representativeRole: data.person.representative.role,
+    });
+  }
+  if (data.spouse) {
+    Object.assign(values, {
+      spouseFirstName: data.spouse.firstName,
+      spouseLastName: data.spouse.lastName,
+      spouseBirthDate: data.spouse.birthDate,
+      spouseEmail: data.spouse.email ?? "",
+      spousePhone: data.spouse.phone ?? "",
+    });
+    if (data.spouse.sameAddressAsParty) values.spouseSameAddress = "on";
+    else values.spouseAddress = data.spouse.address.text;
+  }
+  if (data.seller) {
+    Object.assign(values, {
+      defectMortgage: yesNo(data.seller.defects.mortgage),
+      defectEasement: yesNo(data.seller.defects.easement),
+      defectExecution: yesNo(data.seller.defects.execution),
+      defectLease: yesNo(data.seller.defects.lease),
+      defectsNote: data.seller.defects.note ?? "",
+      penb: yesNo(data.seller.penb),
+      handoverDate: data.seller.handoverDate,
+    });
+  }
+  if (data.buyer) Object.assign(values, { financing: data.buyer.financing, depositDate: data.buyer.depositDate });
+  return values;
 }

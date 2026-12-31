@@ -53,6 +53,8 @@ export const auditActionLabels: Record<string, string> = {
   "party.form_started": "Zahájeno vyplňování formuláře",
   "party.submitted": "Odeslány údaje",
   "case.status_changed": "Změna stavu případu",
+  "case.reviewed": "Označeno jako zkontrolováno",
+  "party.reopened": "Formulář otevřen k opravě",
 };
 
 export function formatMoney(amount: number, currency: Currency): string {

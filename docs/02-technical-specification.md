@@ -28,7 +28,7 @@ Podrobně `docs/specs/05-party-form.md`. Kroky: 1) úvod a potvrzení nemovitost
 - Potvrzení předvyplněných údajů o nemovitosti a podmínkách, případně poznámka k nesrovnalosti.
 
 ### Společné jmění manželů
-Formulář obou stran obsahuje otázku na společné jmění manželů — u kupujícího „Kupujete nemovitost do společného jmění manželů?“, u prodávajícího „Je nemovitost ve společném jmění manželů?“. Při odpovědi ano se zobrazí identifikační pole pro manžela/manželku (jméno a příjmení, datum narození, adresa trvalého pobytu přes RÚIAN, e-mail, telefon). Ostatní údaje (bankovní účet, doplňující otázky) se nezdvojují. V administraci se manžel/manželka zobrazí jako druhá osoba u téže strany. Datově jde o vnořený objekt `spouse` v datech strany.
+Formulář obou stran obsahuje otázku na společné jmění manželů — u kupujícího „Kupujete nemovitost do společného jmění manželů?“, u prodávajícího „Je nemovitost ve společném jmění manželů?“. Při odpovědi ano se zobrazí identifikační pole pro manžela/manželku (jméno a příjmení, datum narození, adresa trvalého pobytu přes RÚIAN s volbou „stejné bydliště jako já“, nepovinně e-mail a telefon). Ostatní údaje (bankovní účet, doplňující otázky) se nezdvojují. V administraci se manžel/manželka zobrazí jako druhá osoba u téže strany. Datově jde o vnořený objekt `spouse` v datech strany.
 
 ### Prodávající navíc
 - Prohlášení o právních vadách — ano/ne u zástavního práva (hypotéky), věcných břemen, exekuce a nájmu, s nepovinnou poznámkou.
@@ -37,7 +37,7 @@ Formulář obou stran obsahuje otázku na společné jmění manželů — u kup
 
 ### Kupující navíc
 - Způsob financování (vlastní zdroje / hypotéka / kombinace).
-- Termín složení peněz do úschovy.
+- Termín složení peněz do úschovy (datum po lhůtě z podmínek je povolené, formulář na to upozorní).
 
 ### Validace
 Povinná pole podle typu osoby a role; IČO 8 číslic s kontrolním součtem; bankovní účet ve formátu českého účtu (předčíslí-číslo/kód banky) s validací modulo 11, případně IBAN (mod 97); e-mail a telefon formát; datum narození platné a strana plnoletá; termín předání a složení do úschovy ne v minulosti. Server validuje stejně jako klient (sdílené Zod schéma).
@@ -45,7 +45,7 @@ Povinná pole podle typu osoby a role; IČO 8 číslic s kontrolním součtem; b
 ## Administrace
 - Seznam případů: stav, typ a adresa nemovitosti, strany, advokát, datum založení; filtr podle stavu.
 - Založení případu: typ a označení nemovitosti (adresa přes RÚIAN), podmínky, e-maily stran; po založení zobrazení linků ke zkopírování, možnost link revokovat a vygenerovat nový.
-- Detail případu: údaje obou stran vedle sebe (včetně manžela/manželky), zvýrazněné nesrovnalosti a neověřené adresy, editace údajů, označení případu jako zkontrolovaného, audit log změn (kdo, kdy, co).
+- Detail případu (`docs/specs/06-case-detail-review.md`): údaje obou stran vedle sebe (včetně manžela/manželky) se stavem strany (nevyplněno / rozpracováno / odesláno + čas), seznam „Ke kontrole“ (nesrovnalost od strany, SJM bez manžela/manželky, složení po lhůtě, právní vady, chybějící PENB, neověřené adresy), označení případu jako zkontrolovaného advokátem případu, otevření formuláře strany k opravě přes nový odkaz, audit log změn (kdo, kdy, co). Údaje stran jsou v adminu jen pro čtení.
 
 ## Role a oprávnění
 | Akce | Advokát | Escro admin |

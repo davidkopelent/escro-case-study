@@ -11,17 +11,21 @@ export async function saveDraft(token: unknown, values: unknown): Promise<{ stat
 }
 
 export type SubmitState =
-  | { status: "submitted" | "duplicate" | "invalid" | "expired" }
+  | { status: "submitted" | "duplicate"; submittedAt: string }
+  | { status: "invalid" | "expired" }
   | { status: "error"; errors: FieldErrors; step: StepId };
 
 export async function submitForm(token: unknown, values: unknown): Promise<SubmitState> {
   if (typeof token !== "string") return { status: "invalid" };
   const link = await resolvePartyLink(token);
-  if (link.state === "submitted") return { status: "duplicate" };
+  if (link.state === "submitted") return { status: "duplicate", submittedAt: link.submittedAt.toISOString() };
   if (link.state !== "active") return { status: link.state };
 
   const result = validatePartyForm(link.side, sanitizeDraft(values));
   if (!result.ok) return { status: "error", errors: result.errors, step: result.step };
 
-  return { status: await submitPartyForm(token, result.data) };
+  const submitted = await submitPartyForm(token, result.data);
+  return "submittedAt" in submitted
+    ? { status: submitted.status, submittedAt: submitted.submittedAt.toISOString() }
+    : { status: submitted.status };
 }

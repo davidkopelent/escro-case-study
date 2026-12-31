@@ -5,14 +5,9 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { auditLog, cases, parties, partySide, users, type PartySide } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
-import { getCaseForUser, issuePartyLink, revokePartyLink } from "@/lib/cases";
-import {
-  caseFormSchema,
-  formDataToObject,
-  toCaseRecord,
-  toFieldErrors,
-  type FieldErrors,
-} from "@/lib/validation/case";
+import { getCaseForUser, issuePartyLink, reopenPartyForm, revokePartyLink } from "@/lib/cases";
+import { caseWarnings } from "@/lib/review";
+import { caseFormSchema, formDataToObject, toCaseRecord, toFieldErrors, type FieldErrors } from "@/lib/validation/case";
 
 export type IssuedLink = { side: PartySide; path: string; expiresAt: Date };
 
@@ -95,7 +90,10 @@ export async function regenerateLink(caseId: string, side: PartySide): Promise<L
   if (loaded.error !== undefined) return { status: "error", message: loaded.error };
   const { user, found } = loaded;
 
+  const party = found.parties.find((p) => p.side === side);
   const link = await db.transaction(async (tx) => {
+    // A new link for a party that already submitted reopens its form, so it can correct the data.
+    if (party?.submittedAt) await reopenPartyForm(tx, caseId, party, found.status, user.id);
     const issued = await issuePartyLink(tx, caseId, side, user.id);
     if (found.status === "created") {
       await tx.update(cases).set({ status: "waiting_parties" }).where(eq(cases.id, caseId));
@@ -115,4 +113,46 @@ export async function revokeLink(caseId: string, side: PartySide): Promise<LinkA
 
   revalidatePath(`/admin/pripady/${caseId}`);
   return { status: "revoked" };
+}
+
+export type ReviewState = { status: "idle" } | { status: "error"; message: string } | { status: "reviewed" };
+
+/** Only the case's own lawyer marks it as reviewed (Escro admin does not change case content). */
+export async function markReviewed(caseId: string): Promise<ReviewState> {
+  const user = await requireUser();
+  if (user.role !== "lawyer") {
+    return { status: "error", message: "Případ může označit jako zkontrolovaný jen advokát, kterému případ patří." };
+  }
+  const found = await getCaseForUser(user, caseId);
+  if (!found) return { status: "error", message: "Případ nebyl nalezen." };
+  if (found.status !== "filled") {
+    return {
+      status: "error",
+      message: "Jako zkontrolovaný lze označit jen případ, ve kterém obě strany odeslaly údaje.",
+    };
+  }
+
+  const warnings = caseWarnings(found.property, found.terms, found.parties).length;
+  const updated = await db.transaction(async (tx) => {
+    // Conditional update: a concurrent reopen or second click cannot mark a case that is no longer filled.
+    const rows = await tx
+      .update(cases)
+      .set({ status: "reviewed" })
+      .where(and(eq(cases.id, caseId), eq(cases.status, "filled")))
+      .returning({ id: cases.id });
+    if (rows.length > 0) {
+      await tx.insert(auditLog).values({
+        caseId,
+        userId: user.id,
+        action: "case.reviewed",
+        detail: { from: "filled", to: "reviewed", warnings },
+      });
+    }
+    return rows.length > 0;
+  });
+  if (!updated)
+    return { status: "error", message: "Stav případu se mezitím změnil. Obnovte stránku a zkuste to znovu." };
+
+  revalidatePath(`/admin/pripady/${caseId}`);
+  return { status: "reviewed" };
 }

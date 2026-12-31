@@ -17,7 +17,7 @@ import {
 } from "@/db/schema";
 import type { SessionUser } from "./auth";
 import { generateToken, hashToken, PARTY_LINK_TTL_MS, partyLinkPath } from "./tokens";
-import type { PartyData } from "./validation/party";
+import { toFormValues, type PartyData } from "./validation/party";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -123,12 +123,14 @@ export async function revokePartyLink(tx: Tx, caseId: string, side: PartySide, u
 export type PartyLink =
   | { state: "invalid" }
   | { state: "expired" }
-  | { state: "submitted"; side: PartySide; lawyerName: string }
+  | { state: "submitted"; side: PartySide; lawyerName: string; submittedAt: Date }
   | {
       state: "active";
       partyId: string;
       caseId: string;
       side: PartySide;
+      /** E-mail the lawyer entered for the party; prefills the form. */
+      email: string;
       draft: Record<string, string> | null;
       propertyType: PropertyType;
       property: Property;
@@ -148,6 +150,7 @@ export async function resolvePartyLink(token: string): Promise<PartyLink> {
     .select({
       partyId: parties.id,
       side: parties.side,
+      email: parties.email,
       submittedAt: parties.submittedAt,
       draft: parties.draft,
       // Compared in SQL so the check uses the database clock.
@@ -166,13 +169,16 @@ export async function resolvePartyLink(token: string): Promise<PartyLink> {
     .limit(1);
 
   if (!row || row.status === "cancelled") return { state: "invalid" };
-  if (row.submittedAt) return { state: "submitted", side: row.side, lawyerName: row.lawyerName };
+  if (row.submittedAt) {
+    return { state: "submitted", side: row.side, lawyerName: row.lawyerName, submittedAt: row.submittedAt };
+  }
   if (!row.active) return { state: "expired" };
   return {
     state: "active",
     partyId: row.partyId,
     caseId: row.caseId,
     side: row.side,
+    email: row.email,
     draft: row.draft,
     propertyType: row.propertyType,
     property: row.property,
@@ -219,7 +225,12 @@ export async function savePartyDraft(token: string, draft: Record<string, string
   return now.state === "active" ? "invalid" : now.state;
 }
 
-export type SubmitResult = "submitted" | "duplicate" | "invalid" | "expired";
+export type SubmitResult = { status: "submitted" | "duplicate"; submittedAt: Date } | { status: "invalid" | "expired" };
+
+function refusedSubmission(link: PartyLink): SubmitResult {
+  if (link.state === "submitted") return { status: "duplicate", submittedAt: link.submittedAt };
+  return { status: link.state === "expired" ? "expired" : "invalid" };
+}
 
 /**
  * Stores the submitted data once. A second submission (double click, second tab) is refused as "duplicate".
@@ -227,27 +238,23 @@ export type SubmitResult = "submitted" | "duplicate" | "invalid" | "expired";
  */
 export async function submitPartyForm(token: string, data: PartyData): Promise<SubmitResult> {
   const link = await resolvePartyLink(token);
-  if (link.state === "submitted") return "duplicate";
-  if (link.state !== "active") return link.state;
+  if (link.state !== "active") return refusedSubmission(link);
 
-  return db.transaction(async (tx) => {
+  return db.transaction(async (tx): Promise<SubmitResult> => {
     // Lock the case so two parties submitting at the same moment cannot both miss the status change.
     const [current] = await tx
       .select({ status: cases.status })
       .from(cases)
       .where(eq(cases.id, link.caseId))
       .for("update");
-    if (!current || current.status === "cancelled") return "invalid";
+    if (!current || current.status === "cancelled") return { status: "invalid" };
 
     const updated = await tx
       .update(parties)
       .set({ data, draft: null, submittedAt: sql`now()` })
       .where(and(eq(parties.id, link.partyId), writableByToken(token)))
-      .returning({ id: parties.id });
-    if (updated.length === 0) {
-      const now = await resolvePartyLink(token);
-      return now.state === "submitted" ? "duplicate" : now.state === "expired" ? "expired" : "invalid";
-    }
+      .returning({ submittedAt: parties.submittedAt });
+    if (updated.length === 0) return refusedSubmission(await resolvePartyLink(token));
 
     await tx.insert(auditLog).values({
       caseId: link.caseId,
@@ -271,17 +278,34 @@ export async function submitPartyForm(token: string, data: PartyData): Promise<S
         detail: { from: current.status, to: "filled" },
       });
     }
-    return "submitted";
+    return { status: "submitted", submittedAt: updated[0].submittedAt! };
   });
 }
 
 /**
- * SJM check: when the property is in community property (SJM), the seller's submitted form must name
- * the spouse, because both spouses have to sell.
+ * Reopens a submitted party form, e.g. so the party can correct its data through a new link. The submitted
+ * values go back to the draft (without consent), and a filled or reviewed case returns to waiting for parties.
  */
-export function sellerSpouseMissing(
-  property: { ownership?: string },
-  seller: Pick<Party, "submittedAt" | "data"> | undefined,
-): boolean {
-  return property.ownership === "community_property" && !!seller?.submittedAt && !seller.data.spouse;
+export async function reopenPartyForm(
+  tx: Tx,
+  caseId: string,
+  party: Pick<Party, "side" | "data">,
+  caseStatus: CaseStatus,
+  userId: string,
+) {
+  const data = party.data as PartyData;
+  await tx
+    .update(parties)
+    .set({ submittedAt: null, data: {}, draft: "person" in data ? toFormValues(data) : null })
+    .where(and(eq(parties.caseId, caseId), eq(parties.side, party.side)));
+  await tx.insert(auditLog).values({ caseId, userId, action: "party.reopened", detail: { side: party.side } });
+  if (caseStatus === "filled" || caseStatus === "reviewed") {
+    await tx.update(cases).set({ status: "waiting_parties" }).where(eq(cases.id, caseId));
+    await tx.insert(auditLog).values({
+      caseId,
+      userId,
+      action: "case.status_changed",
+      detail: { from: caseStatus, to: "waiting_parties" },
+    });
+  }
 }

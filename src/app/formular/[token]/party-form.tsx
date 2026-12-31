@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, LoaderCircle } from "lucide-react";
+import { CircleAlert, LoaderCircle, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,8 @@ type Props = {
   property: Property;
   terms: Terms;
   initialValues: Record<string, string>;
+  /** Whether the server already holds a draft (the e-mail prefill alone is not one). */
+  hasDraft: boolean;
 };
 
 type SaveState = "idle" | "pending" | "saving" | "saved" | "error";
@@ -49,12 +51,13 @@ const textareaClass =
 
 const AUTOSAVE_DELAY_MS = 800;
 
-export function PartyForm({ token, side, lawyerName, propertyType, property, terms, initialValues }: Props) {
+export function PartyForm({ token, side, lawyerName, propertyType, property, terms, initialValues, hasDraft }: Props) {
   const [values, setValues] = useState<FormValues>(initialValues);
   const [step, setStep] = useState<StepId>(() => resumeStep(side, initialValues));
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [saveState, setSaveState] = useState<SaveState>(Object.keys(initialValues).length > 0 ? "saved" : "idle");
+  const [saveState, setSaveState] = useState<SaveState>(hasDraft ? "saved" : "idle");
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [submittedAt, setSubmittedAt] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -106,7 +109,7 @@ export function PartyForm({ token, side, lawyerName, propertyType, property, ter
   if (outcome === "submitted")
     return (
       <Shell saveState="idle">
-        <SubmittedScreen lawyerName={lawyerName} />
+        <SubmittedScreen lawyerName={lawyerName} submittedAt={submittedAt ? new Date(submittedAt) : null} />
       </Shell>
     );
   if (outcome === "expired")
@@ -178,8 +181,12 @@ export function PartyForm({ token, side, lawyerName, propertyType, property, ter
         // Should be rare: the server validates the same rules. Show the first invalid step.
         setStep(result.step);
         setErrors(result.errors);
+      } else if (result.status === "submitted" || result.status === "duplicate") {
+        // A duplicate (second tab, double click) shows the confirmation of the first submission.
+        setSubmittedAt(result.submittedAt);
+        setOutcome("submitted");
       } else {
-        setOutcome(result.status === "duplicate" ? "submitted" : result.status);
+        setOutcome(result.status);
       }
     } catch {
       setSubmitError(true);
@@ -515,15 +522,27 @@ function SpouseStep({ side, property, ...fields }: FieldProps & { side: PartySid
             <TextField {...fields} name="spouseLastName" label="Příjmení" />
           </div>
           <TextField {...fields} name="spouseBirthDate" label="Datum narození" type="date" />
-          <AddressField
-            {...fields}
-            name="spouseAddress"
-            label="Adresa trvalého bydliště"
-            hint="Ulice a číslo domu, PSČ a obec."
-          />
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+            <input
+              type="checkbox"
+              name="spouseSameAddress"
+              checked={fields.values.spouseSameAddress === "on"}
+              onChange={(event) => fields.change("spouseSameAddress", event.target.checked ? "on" : "")}
+              className="size-5 shrink-0 accent-primary"
+            />
+            Stejné trvalé bydliště jako já
+          </label>
+          {fields.values.spouseSameAddress !== "on" && (
+            <AddressField
+              {...fields}
+              name="spouseAddress"
+              label="Adresa trvalého bydliště"
+              hint="Ulice a číslo domu, PSČ a obec."
+            />
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <TextField {...fields} name="spouseEmail" label="E-mail" type="email" inputMode="email" />
-            <TextField {...fields} name="spousePhone" label="Telefon" type="tel" inputMode="tel" />
+            <TextField {...fields} name="spouseEmail" label="E-mail" type="email" inputMode="email" optional />
+            <TextField {...fields} name="spousePhone" label="Telefon" type="tel" inputMode="tel" optional />
           </div>
         </>
       )}
@@ -566,6 +585,12 @@ function RoleStep({ side, terms, ...fields }: FieldProps & { side: PartySide; te
           label="Kdy složíte peníze do úschovy?"
           type="date"
           hint={`Dohodnutá lhůta pro úhradu je ${formatIsoDate(terms.paymentDeadline)}.`}
+          warning={
+            /^\d{4}-\d{2}-\d{2}$/.test(fields.values.depositDate ?? "") &&
+            fields.values.depositDate! > terms.paymentDeadline
+              ? `Datum je po dohodnuté lhůtě pro úhradu (${formatIsoDate(terms.paymentDeadline)}). Pokud to tak opravdu je, můžete pokračovat; advokát to s vámi probere.`
+              : undefined
+          }
         />
       </>
     );
@@ -689,9 +714,9 @@ function SummaryStep({
                 {v.spouseFirstName} {v.spouseLastName}
               </Item>
               <Item label="Datum narození">{formatIsoDate(v.spouseBirthDate ?? "")}</Item>
-              <Item label="Trvalé bydliště">{v.spouseAddress}</Item>
-              <Item label="E-mail">{v.spouseEmail}</Item>
-              <Item label="Telefon">{v.spousePhone}</Item>
+              <Item label="Trvalé bydliště">{v.spouseSameAddress === "on" ? "Stejné jako moje" : v.spouseAddress}</Item>
+              <Item label="E-mail">{v.spouseEmail?.trim() || "neuvedeno"}</Item>
+              <Item label="Telefon">{v.spousePhone?.trim() || "neuvedeno"}</Item>
             </>
           )}
         </SummarySection>
@@ -811,7 +836,10 @@ function TextField({
   type = "text",
   autoComplete,
   inputMode,
+  warning,
 }: BaseFieldProps & {
+  /** Non-blocking notice shown under the field (e.g. a date after the agreed deadline). */
+  warning?: string;
   type?: "text" | "email" | "tel" | "date";
   autoComplete?: string;
   inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
@@ -830,11 +858,24 @@ function TextField({
         onChange={(event) => change(name, event.target.value)}
         onBlur={() => blur(name)}
         aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(name, error, hint)}
+        aria-describedby={
+          [describedBy(name, error, hint), warning && !error && `${name}-warning`].filter(Boolean).join(" ") ||
+          undefined
+        }
       />
       {hint && (
         <p id={`${name}-hint`} className="text-xs text-muted-foreground">
           {hint}
+        </p>
+      )}
+      {warning && !error && (
+        <p
+          id={`${name}-warning`}
+          role="status"
+          className="flex items-start gap-2 rounded-md bg-warning p-2 text-xs text-warning-foreground"
+        >
+          <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          {warning}
         </p>
       )}
       <FieldError name={name} error={error} />

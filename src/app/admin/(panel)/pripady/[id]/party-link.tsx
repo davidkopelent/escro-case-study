@@ -23,12 +23,15 @@ export function PartyLinkControls({
   caseId,
   side,
   hasActiveLink,
+  submitted,
   disabled,
 }: {
   caseId: string;
   side: PartySide;
   /** A valid, unexpired link exists (it cannot be shown again, only replaced). */
   hasActiveLink: boolean;
+  /** The party already submitted: a new link reopens its form for corrections. */
+  submitted: boolean;
   disabled: boolean;
 }) {
   const [state, setState] = useState<LinkActionState>({ status: "idle" });
@@ -53,8 +56,8 @@ export function PartyLinkControls({
         <div className="flex flex-col gap-1.5">
           <CopyLink id={`link-${side}`} path={state.link.path} label={`Odkaz pro ${who}`} />
           <p role="status" className="text-xs text-muted-foreground">
-            Nový odkaz pro {who} platí do {formatDateTime(state.link.expiresAt)}. Zkopírujte ho a pošlete straně —
-            po opuštění stránky už ho znovu nezobrazíme. Případný předchozí odkaz přestal platit.
+            Nový odkaz pro {who} platí do {formatDateTime(state.link.expiresAt)}. Zkopírujte ho a pošlete straně — po
+            opuštění stránky už ho znovu nezobrazíme. Případný předchozí odkaz přestal platit.
           </p>
         </div>
       ) : hasActiveLink ? (
@@ -80,9 +83,16 @@ export function PartyLinkControls({
           type="button"
           size="sm"
           disabled={disabled || pending}
-          onClick={() => (hasActiveLink ? setConfirm("regenerate") : run(regenerateLink))}
+          variant={submitted ? "outline" : "default"}
+          onClick={() => (hasActiveLink || submitted ? setConfirm("regenerate") : run(regenerateLink))}
         >
-          {pending ? "Pracuji…" : hasActiveLink ? "Vygenerovat nový odkaz" : "Vygenerovat odkaz"}
+          {pending
+            ? "Pracuji…"
+            : submitted
+              ? "Otevřít formulář k opravě"
+              : hasActiveLink
+                ? "Vygenerovat nový odkaz"
+                : "Vygenerovat odkaz"}
         </Button>
         {hasActiveLink && (
           <Button
@@ -101,21 +111,27 @@ export function PartyLinkControls({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {confirm === "revoke" ? `Zrušit odkaz pro ${who}?` : `Vygenerovat nový odkaz pro ${who}?`}
+              {confirm === "revoke"
+                ? `Zrušit odkaz pro ${who}?`
+                : submitted
+                  ? `Otevřít formulář ${who} k opravě?`
+                  : `Vygenerovat nový odkaz pro ${who}?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirm === "revoke"
                 ? "Strana se přes tento odkaz už nedostane k formuláři. Nový odkaz můžete kdykoli vygenerovat."
-                : "Dosavadní odkaz přestane platit. Pokud ho strana už má, pošlete jí nový."}
+                : submitted
+                  ? "Vygeneruje se nový odkaz, přes který strana uvidí odeslané údaje, může je opravit a znovu odeslat. Do té doby se údaje strany v detailu nezobrazí a případ bude ve stavu Čeká na strany."
+                  : "Dosavadní odkaz přestane platit. Pokud ho strana už má, pošlete jí nový."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Ponechat odkaz</AlertDialogCancel>
+            <AlertDialogCancel>{submitted ? "Ponechat odeslané" : "Ponechat odkaz"}</AlertDialogCancel>
             <AlertDialogAction
               variant={confirm === "revoke" ? "destructive" : "default"}
               onClick={() => run(confirm === "revoke" ? revokeLink : regenerateLink)}
             >
-              {confirm === "revoke" ? "Zrušit odkaz" : "Vygenerovat nový odkaz"}
+              {confirm === "revoke" ? "Zrušit odkaz" : submitted ? "Otevřít k opravě" : "Vygenerovat nový odkaz"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

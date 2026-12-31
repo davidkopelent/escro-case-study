@@ -1,6 +1,7 @@
 // Link state screens, shared by the server page and the client form (after submit or when a save finds the link gone).
 import { CircleCheck } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { formatDateTime } from "@/lib/labels";
 
 function Screen({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -11,18 +12,22 @@ function Screen({ title, children }: { title: string; children: React.ReactNode 
   );
 }
 
-export function SubmittedScreen({ lawyerName }: { lawyerName: string }) {
+export function SubmittedScreen({ lawyerName, submittedAt }: { lawyerName: string; submittedAt: Date | null }) {
   return (
-    <Screen title="Údaje jsme předali advokátovi">
+    <Screen title="Údaje jsou odeslané">
       <p role="status" className="flex items-start gap-2 rounded-md bg-success p-3 text-sm text-success-foreground">
         <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0" />
-        Formulář je odeslaný.
+        <span>
+          Údaje jsme odeslali vašemu advokátovi.
+          {submittedAt && ` Odesláno ${formatDateTime(submittedAt)}.`}
+        </span>
       </p>
       <p className="text-sm">
-        Advokát údaje zkontroluje a ozve se vám, pokud bude potřeba něco doplnit. Potom připraví kupní smlouvu.
+        Údaje teď zkontroluje {lawyerName} a ozve se vám, pokud bude potřeba něco doplnit. Potom se připraví kupní
+        smlouva.
       </p>
       <p className="text-sm text-muted-foreground">
-        Odeslané údaje už přes odkaz upravit nelze. Pokud chcete něco změnit, kontaktujte advokáta ({lawyerName}).
+        Odeslané údaje už přes tento odkaz upravit nelze. Pokud chcete něco změnit, kontaktujte prosím {lawyerName}.
         Stránku můžete zavřít.
       </p>
     </Screen>

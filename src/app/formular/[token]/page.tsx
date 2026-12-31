@@ -23,12 +23,15 @@ export default async function PartyFormPage({ params }: PageProps<"/formular/[to
           propertyType={link.propertyType}
           property={link.property}
           terms={link.terms}
-          initialValues={link.draft ?? {}}
+          initialValues={{ email: link.email, ...link.draft }}
+          hasDraft={link.draft !== null}
         />
       ) : (
         <>
           <Brand />
-          {link.state === "submitted" && <SubmittedScreen lawyerName={link.lawyerName} />}
+          {link.state === "submitted" && (
+            <SubmittedScreen lawyerName={link.lawyerName} submittedAt={link.submittedAt} />
+          )}
           {link.state === "expired" && <ExpiredScreen />}
           {link.state === "invalid" && <InvalidScreen />}
         </>
