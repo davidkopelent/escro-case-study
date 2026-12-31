@@ -1,29 +1,28 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { PartyStateBadge } from "@/components/party-state-badge";
 import { Badge } from "@/components/ui/badge";
 import { requireUser } from "@/lib/auth";
-import { getCaseForUser, linkState } from "@/lib/cases";
+import { getCaseForUser, linkState, sellerSpouseMissing } from "@/lib/cases";
 import {
   auditActionLabels,
   bySide,
+  caseStatusBadge,
   caseStatusLabels,
   formatDateTime,
+  formatIsoDate,
   formatMoney,
+  ownershipLabels,
+  partySideGenitive,
   partySideLabels,
   propertyTypeLabels,
 } from "@/lib/labels";
 import { PartyLinkControls } from "./party-link";
 
 export const metadata: Metadata = { title: "Případ — Escro" };
-const linkStateText = {
-  none: "Bez platného odkazu",
-  active: "Odkaz platný",
-  expired: "Odkaz vypršel",
-  submitted: "Formulář odeslán",
-} as const;
 
-// Party data, editing and review come with spec 05; this page covers the case summary and links.
+// Party data, editing and review come with a later spec; this page covers the case summary and links.
 export default async function CaseDetailPage({ params }: PageProps<"/admin/pripady/[id]">) {
   const user = await requireUser();
   const { id } = await params;
@@ -34,6 +33,7 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
   const { property, terms } = found;
   const parties = found.parties.toSorted(bySide);
   const cancelled = found.status === "cancelled";
+  const spouseMissing = sellerSpouseMissing(property, parties.find((p) => p.side === "seller"));
 
   return (
     <>
@@ -43,13 +43,23 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
         </Link>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">{property.address.text}</h1>
-          <Badge variant="secondary">{caseStatusLabels[found.status]}</Badge>
+          <Badge variant={caseStatusBadge[found.status]}>{caseStatusLabels[found.status]}</Badge>
         </div>
         <p className="text-sm text-muted-foreground">
           {propertyTypeLabels[found.propertyType]} · advokát {found.lawyer.name} · založeno{" "}
           {formatDateTime(found.createdAt)}
         </p>
       </div>
+
+      {spouseMissing && (
+        <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm">
+          <p className="font-medium text-destructive">Nesrovnalost: chybí manžel/manželka prodávajícího</p>
+          <p className="mt-1">
+            Podle listu vlastnictví je nemovitost ve společném jmění manželů, ale prodávající ve formuláři neuvedl
+            manžela/manželku. Nemovitost v SJM musí prodat oba manželé společně.
+          </p>
+        </div>
+      )}
 
       <div className="grid gap-6 md:grid-cols-2">
         <section className="rounded-lg border p-4">
@@ -59,16 +69,17 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
               {property.address.text}{" "}
               {!property.address.verified && <Badge variant="outline">neověřeno v RÚIAN</Badge>}
             </Item>
-            <Item label="Parcelní číslo">{property.parcelNumber}</Item>
-            <Item label="Katastrální území">{property.cadastralArea}</Item>
-            <Item label="Obec">{property.municipality}</Item>
-            <Item label="List vlastnictví">{property.ownershipSheetNumber}</Item>
             {property.unitNumber && <Item label="Číslo jednotky">{property.unitNumber}</Item>}
             {property.commonPartsShare && <Item label="Podíl na spol. částech">{property.commonPartsShare}</Item>}
             {property.houseNumber && <Item label="Číslo popisné">{property.houseNumber}</Item>}
             {property.relatedParcels && property.relatedParcels.length > 0 && (
               <Item label="Související pozemky">{property.relatedParcels.join(", ")}</Item>
             )}
+            <Item label="Parcelní číslo">{property.parcelNumber}</Item>
+            <Item label="List vlastnictví">{property.ownershipSheetNumber}</Item>
+            <Item label="Katastrální území">{property.cadastralArea}</Item>
+            <Item label="Obec">{property.municipality}</Item>
+            <Item label="Vlastnictví">{property.ownership ? ownershipLabels[property.ownership] : "—"}</Item>
           </dl>
         </section>
 
@@ -77,8 +88,8 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
             <Item label="Kupní cena">{formatMoney(terms.price.amount, terms.price.currency)}</Item>
             <Item label="Záloha">{terms.deposit ? formatMoney(terms.deposit.amount, terms.price.currency) : "—"}</Item>
+            <Item label="Lhůta pro úhradu">{formatIsoDate(terms.paymentDeadline)}</Item>
             <Item label="Způsob úhrady">{terms.paymentMethod}</Item>
-            <Item label="Lhůta úhrady">{terms.paymentDeadline}</Item>
             <Item label="Typ úschovy">{terms.escrowType}</Item>
           </dl>
         </section>
@@ -91,30 +102,33 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
             const state = linkState(party);
             return (
               <div key={party.side} className="flex flex-col gap-3 rounded-lg border p-4">
-                <div>
-                  <p className="font-medium">{partySideLabels[party.side]}</p>
-                  <p className="text-sm text-muted-foreground">{party.email}</p>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-medium">Odkaz pro {partySideGenitive[party.side]}</h3>
+                    <p className="text-sm text-muted-foreground">
+                      {partySideLabels[party.side]}: {party.email}
+                    </p>
+                  </div>
+                  <PartyStateBadge state={state} />
                 </div>
-                <p className="text-sm">
-                  {linkStateText[state]}
-                  {state === "active" && party.tokenExpiresAt && (
-                    <span className="text-muted-foreground"> do {formatDateTime(party.tokenExpiresAt)}</span>
-                  )}
-                </p>
+                {state === "active" && party.tokenExpiresAt && (
+                  <p className="text-sm">Odkaz platí do {formatDateTime(party.tokenExpiresAt)}.</p>
+                )}
+                {state === "expired" && <p className="text-sm">Odkaz vypršel. Vygenerujte nový a pošlete ho straně.</p>}
+                {state === "none" && <p className="text-sm">Strana zatím nemá platný odkaz.</p>}
+                {state === "submitted" && party.submittedAt && (
+                  <p className="text-sm">Formulář odeslán {formatDateTime(party.submittedAt)}.</p>
+                )}
                 <PartyLinkControls
                   caseId={found.id}
                   side={party.side}
-                  hasLink={party.tokenHash !== null}
+                  hasActiveLink={state === "active"}
                   disabled={cancelled}
                 />
               </div>
             );
           })}
         </div>
-        <p className="text-xs text-muted-foreground">
-          Odkaz se z bezpečnostních důvodů zobrazí jen při vygenerování. Pokud ho strana ztratí, vygenerujte nový —
-          starý tím přestane platit.
-        </p>
       </section>
 
       <section className="flex flex-col gap-3">
@@ -127,7 +141,7 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
                 <span className="text-muted-foreground">{formatDateTime(entry.createdAt)}</span>
                 <span>
                   {auditActionLabels[entry.action] ?? entry.action}
-                  {side && side in partySideLabels && ` (${partySideLabels[side as keyof typeof partySideLabels].toLowerCase()})`}
+                  {side && side in partySideGenitive && ` pro ${partySideGenitive[side as keyof typeof partySideGenitive]}`}
                 </span>
                 <span className="text-muted-foreground">· {entry.user?.name ?? "strana přes odkaz"}</span>
               </li>

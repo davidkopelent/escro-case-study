@@ -4,7 +4,7 @@ import { buttonVariants } from "@/components/ui/button";
 export default function Home() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-6 px-4 py-16">
-      <p className="text-sm font-medium text-muted-foreground">Escro</p>
+      <p className="text-lg font-semibold tracking-tight text-primary">Escro</p>
       <h1 className="text-3xl font-semibold tracking-tight">Údaje do kupní smlouvy</h1>
       <p className="text-muted-foreground">
         Kupující a prodávající vyplní své údaje přes odkaz od advokáta. Advokát je v administraci

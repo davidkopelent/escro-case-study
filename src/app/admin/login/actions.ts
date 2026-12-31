@@ -41,5 +41,5 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
 
 export async function logout() {
   await destroySession();
-  redirect("/admin/login");
+  redirect("/admin/login?odhlaseno=1");
 }

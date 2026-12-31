@@ -1,7 +1,7 @@
 // Shared by the new-case form (client) and the createCase Server Action (server).
 // The schema works on flat form fields; toCaseRecord() maps them to the database shape.
 import { z } from "zod";
-import type { Property, Terms } from "@/db/schema";
+import type { Ownership, Property, Terms } from "@/db/schema";
 
 const text = (message: string) => z.string({ error: message }).trim().min(1, message);
 
@@ -39,6 +39,22 @@ const depositAmount = z
       .optional(),
   );
 
+/** Today's date in Prague as YYYY-MM-DD, the same on client and server. */
+export function todayInPrague(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" }).format(new Date());
+}
+
+const paymentDeadline = z
+  .string({ error: "Zadejte lhůtu pro úhradu." })
+  .trim()
+  .min(1, "Zadejte lhůtu pro úhradu.")
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Zadejte lhůtu jako datum, např. 31. 1. 2027.")
+  .refine((value) => !Number.isNaN(Date.parse(value)), "Zadejte platné datum.")
+  .refine((value) => value >= todayInPrague(), "Lhůta pro úhradu nemůže být v minulosti.");
+
+// Literal list here instead of importing from the database schema, so the client bundle stays small.
+const ownershipValues = ["sole", "community_property", "co_ownership"] as const satisfies readonly Ownership[];
+
 const common = {
   address: text("Zadejte adresu nemovitosti."),
   parcelNumber: text("Zadejte parcelní číslo.").regex(
@@ -51,11 +67,12 @@ const common = {
     /^\d+$/,
     "Číslo listu vlastnictví obsahuje jen číslice.",
   ),
+  ownership: z.enum(ownershipValues, { error: "Vyberte typ vlastnictví podle listu vlastnictví." }),
   priceAmount,
   currency: z.enum(["CZK", "EUR"], { error: "Vyberte měnu CZK nebo EUR." }),
   depositAmount,
   paymentMethod: text("Zadejte způsob úhrady."),
-  paymentDeadline: text("Zadejte lhůtu úhrady."),
+  paymentDeadline,
   escrowType: text("Zadejte typ úschovy."),
   sellerEmail: email("Zadejte e-mail prodávajícího."),
   buyerEmail: email("Zadejte e-mail kupujícího."),
@@ -95,14 +112,12 @@ export function caseFormSchema({ requireLawyer }: { requireLawyer: boolean }) {
       [z.object({ ...flatFields, lawyerId }), z.object({ ...houseFields, lawyerId })],
       { error: "Vyberte typ nemovitosti." },
     )
-    .superRefine((data, ctx) => {
-      if (data.depositAmount !== undefined && data.depositAmount >= data.priceAmount) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["depositAmount"],
-          message: "Záloha musí být nižší než kupní cena.",
-        });
-      }
+    .refine((data) => data.depositAmount === undefined || data.depositAmount < data.priceAmount, {
+      path: ["depositAmount"],
+      message: "Záloha musí být nižší než kupní cena.",
+      // Run as soon as both amounts are valid, even while other wizard steps still have errors.
+      when: (payload) =>
+        payload.issues.every((issue) => !["priceAmount", "depositAmount"].includes(String(issue.path?.[0]))),
     });
 }
 
@@ -129,12 +144,13 @@ export function toFieldErrors(error: z.ZodError): FieldErrors {
 
 export function toCaseRecord(data: CaseFormData): { property: Property; terms: Terms } {
   const base = {
-    // Entered manually until RÚIAN autocomplete (spec 04), so always unverified.
+    // Entered manually until RÚIAN autocomplete is added, so always unverified.
     address: { text: data.address, ruianCode: null, verified: false, verifiedAt: null },
     parcelNumber: data.parcelNumber,
     cadastralArea: data.cadastralArea,
     municipality: data.municipality,
     ownershipSheetNumber: data.ownershipSheetNumber,
+    ownership: data.ownership,
   };
   const property: Property =
     data.propertyType === "flat"

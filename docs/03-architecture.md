@@ -18,7 +18,7 @@ Admin (login) ──┘        │
 
 ## Datový model
 - `users`: `id`, `email`, `password_hash`, `name`, `role` (`lawyer` | `escro_admin`)
-- `cases`: `id`, `lawyer_id`, `status` (`created` | `waiting_parties` | `filled` | `reviewed` | `cancelled`), `property_type` (`flat` | `house`), `property` JSONB (označení nemovitosti, adresa vč. kódu RÚIAN a příznaku ověření), `terms` JSONB (kupní cena, záloha, způsob úhrady, typ úschovy), `created_at`, `updated_at`
+- `cases`: `id`, `lawyer_id`, `status` (`created` | `waiting_parties` | `filled` | `reviewed` | `cancelled`), `property_type` (`flat` | `house`), `property` JSONB (označení nemovitosti, adresa vč. kódu RÚIAN a příznaku ověření, vlastnictví `sole` | `community_property` | `co_ownership`), `terms` JSONB (kupní cena a měna, záloha, lhůta pro úhradu jako datum, způsob úhrady, typ úschovy), `created_at`, `updated_at`
 - `parties`: `id`, `case_id`, `side` (`seller` | `buyer`), `email`, `token_hash`, `token_expires_at`, `submitted_at`, `data` JSONB (vyplněné údaje vč. vnořeného `spouse`)
 - `audit_log`: `id`, `case_id`, `user_id`, `action`, `detail` JSONB, `created_at`
 - `sessions`: `id`, `user_id`, `token_hash`, `expires_at`, `created_at` — přihlášení do adminu (v cookie náhodný token, v DB jen SHA-256 hash)

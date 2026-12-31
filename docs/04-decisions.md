@@ -99,7 +99,7 @@ Záznam rozhodnutí z 30. 12. 2026. Formát: rozhodnutí, proč, zvažovaná alt
 **Alternativa:** Generování odkazů jako samostatná akce po založení — zbytečný krok navíc.
 
 ## Escro admin zakládá případy a spravuje odkazy, obsah nemění
-**Rozhodnutí:** Podle tabulky rolí v `docs/02-technical-specification.md` smí Escro admin založit případ (přiřadí advokáta) a generovat nebo rušit odkazy. Úpravy údajů a stavu případu (spec 05) zůstanou jen advokátovi.
+**Rozhodnutí:** Podle tabulky rolí v `docs/02-technical-specification.md` smí Escro admin založit případ (přiřadí advokáta) a generovat nebo rušit odkazy. Úpravy údajů a stavu případu (další spec) zůstanou jen advokátovi.
 **Proč:** Odpovídá specifikaci; správa odkazů nemění obsah případu.
 **Alternativa:** Escro admin jen čte — kdyby to Escro chtělo, je to jedna podmínka v `loadEditableCase`.
 
@@ -115,4 +115,39 @@ Záznam rozhodnutí z 30. 12. 2026. Formát: rozhodnutí, proč, zvažovaná alt
 
 ## Známé mezery přihlášení
 Login nemá omezení počtu pokusů ani CSRF token navíc (Server Actions kontrolují Origin, cookie je SameSite=Lax). V produkci by přihlášení nahradilo SSO s dvoufaktorovým ověřením, viz výše.
+
+## Založení případu průvodcem o pěti krocích
+**Rozhodnutí:** Formulář založení případu je průvodce: typ nemovitosti → nemovitost → podmínky → strany → souhrn (`docs/specs/02-admin-ux-polish.md`). Všechny kroky zůstávají v DOM (jen skryté), takže návrat zpět nic neztratí; každý krok validuje stejné sdílené Zod schéma, jen zobrazí chyby svých polí.
+**Proč:** Typ nemovitosti mění pole a dlouhý formulář byl nepřehledný. Jedno schéma pro všechny kroky drží validaci klienta a serveru stejnou.
+**Alternativa:** Samostatné schéma na krok — duplicitní pravidla a riziko, že se klient a server rozejdou.
+
+## Vlastnictví nemovitosti podle listu vlastnictví
+**Rozhodnutí:** K označení nemovitosti přibylo povinné pole vlastnictví: výlučné, společné jmění manželů (SJM), podílové spoluvlastnictví. Ukládá se v `cases.property.ownership`.
+**Proč:** U SJM musí nemovitost prodat oba manželé; detail případu zvýrazní nesrovnalost, když prodávající ve formuláři neuvede manžela/manželku (projeví se s formulářem strany, `docs/specs/04-party-form.md`). Údaj advokát zná z LV.
+**Alternativa:** Zjišťovat jen z formuláře strany — strana by mohla SJM opomenout a advokát by neměl s čím porovnat.
+
+## Lhůta pro úhradu jako datum
+**Rozhodnutí:** Lhůta pro úhradu je datum (`YYYY-MM-DD`), nesmí být v minulosti. Dřívější volný text („do 10 dnů od podpisu“) se zobrazí tak, jak je.
+**Proč:** Konkrétní datum je jednoznačné a dá se kontrolovat; podle UX revize.
+**Alternativa:** Lhůta relativně k podpisu smlouvy — datum podpisu aplikace nezná.
+
+## Záloha ve stejné měně jako kupní cena
+**Rozhodnutí:** UX revize uvádí „záloha + měna“; měna zálohy se nevybírá zvlášť, u pole se zobrazuje měna kupní ceny.
+**Proč:** Platí dřívější rozhodnutí „Kupní cena má měnu (CZK / EUR)“ — záloha je ve stejné měně, dvě měny v jednom převodu by komplikovaly úschovu i smlouvu.
+**Alternativa:** Samostatná měna zálohy — otevřená otázka pro Escro, pokud by to praxe vyžadovala.
+
+## Způsob úhrady a typ úschovy zůstávají v kroku Podmínky
+**Rozhodnutí:** UX revize v kroku Podmínky vyjmenovává jen cenu, zálohu a lhůtu. Pole způsob úhrady a typ úschovy jsem ponechal (předvyplněná výchozí hodnotou), protože je vyžaduje technická specifikace a revize říká, že původní rozsah platí.
+**Proč:** Odebrání pole je změna rozsahu, která by potřebovala samostatné rozhodnutí.
+**Alternativa:** Pole odebrat a typ úschovy brát vždy jako advokátní úschovu — snadná změna, pokud ji Escro potvrdí.
+
+## Nový odkaz ruší starý, proto s potvrzením
+**Rozhodnutí:** „Vygenerovat nový odkaz“ u strany s platným odkazem vyžaduje potvrzení stejně jako „Zrušit odkaz“, protože dosavadní odkaz přestane platit. Bez platného odkazu se generuje na jedno kliknutí.
+**Proč:** Odkaz z bezpečnostních důvodů nejde znovu zobrazit (v DB je jen hash), takže regenerace je jediná cesta k odkazu z detailu — a zároveň tiše zneplatní odkaz, který strana možná už má.
+**Alternativa:** Regenerace bez potvrzení — rychlejší, ale snadno se omylem zneplatní odeslaný odkaz.
+
+## Barvy stavů jako sémantické tokeny
+**Rozhodnutí:** Akcentní barva značky je tlumená petrolejová (`--primary`); stavy případu mají vlastní varianty `Badge` přes tokeny `--warning` a `--success` v `globals.css` (založeno: obrys, čeká na strany: warning, vyplněno: akcent, zkontrolováno: success, zrušeno: tlumené).
+**Proč:** Pravidla v `AGENTS.md`: jedna akcentní barva, barvy jen přes sémantické tokeny, stav vždy jako Badge s vlastní variantou.
+**Alternativa:** Paletové třídy přímo v komponentách — v rozporu s pravidly a hůř se mění.
 

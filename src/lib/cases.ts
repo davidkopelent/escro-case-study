@@ -1,6 +1,6 @@
 // Case data access. Every read and write goes through these functions so the role rules
 // live in one place: `lawyer` sees only own cases, `escro_admin` sees all.
-import { and, desc, eq, gt, ne, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gt, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { auditLog, cases, parties, users, type CaseStatus, type Party, type PartySide } from "@/db/schema";
@@ -22,6 +22,18 @@ export async function listCases(user: SessionUser, status?: CaseStatus) {
     },
     orderBy: desc(cases.createdAt),
   });
+}
+
+/** Number of visible cases per status, for the filter chips. */
+export async function countCasesByStatus(user: SessionUser): Promise<Record<CaseStatus, number>> {
+  const rows = await db
+    .select({ status: cases.status, n: count() })
+    .from(cases)
+    .where(visibleTo(user))
+    .groupBy(cases.status);
+  const counts: Record<CaseStatus, number> = { created: 0, waiting_parties: 0, filled: 0, reviewed: 0, cancelled: 0 };
+  for (const row of rows) counts[row.status] = row.n;
+  return counts;
 }
 
 /** Returns null both for a missing case and for another lawyer's case, so callers answer 404 either way. */
@@ -99,4 +111,15 @@ export async function findPartyByToken(token: string) {
     .limit(1);
 
   return row ?? null;
+}
+
+/**
+ * SJM check: when the property is in community property (SJM), the seller's submitted form must name
+ * the spouse, because both spouses have to sell. Only meaningful once the party form exists (docs/specs/04-party-form.md).
+ */
+export function sellerSpouseMissing(
+  property: { ownership?: string },
+  seller: Pick<Party, "submittedAt" | "data"> | undefined,
+): boolean {
+  return property.ownership === "community_property" && !!seller?.submittedAt && !seller.data.spouse;
 }

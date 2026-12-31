@@ -1,7 +1,7 @@
 # 02 — Technická specifikace
 
 ## Základní uživatelská flow
-- Advokát vytvoří případ: typ nemovitosti (byt / dům), její označení (adresa ověřená přes RÚIAN, parcelní číslo, katastrální území, číslo listu vlastnictví, u bytu číslo jednotky a spoluvlastnický podíl), dohodnuté podmínky (kupní cena a měna CZK/EUR, záloha, způsob úhrady a úschova) a e-maily obou stran.
+- Advokát vytvoří případ: typ nemovitosti (byt / dům), její označení (adresa ověřená přes RÚIAN, parcelní číslo, katastrální území, číslo listu vlastnictví, vlastnictví podle LV — výlučné / SJM / podílové spoluvlastnictví, u bytu číslo jednotky a spoluvlastnický podíl), dohodnuté podmínky (kupní cena a měna CZK/EUR, záloha, lhůta pro úhradu, způsob úhrady a úschova) a e-maily obou stran.
 - Systém vygeneruje unikátní link pro každou stranu.
 - Advokát linky pošle smluvním stranám. V MVP linky kopíruje z administrace, odesílání e-mailem z aplikace je další krok.
 - Každá strana přes link vyplní formulář: údaje o sobě (identifikace, kontakt, bankovní účet), případně údaje manžela/manželky při společném jmění, potvrzení předvyplněných údajů o nemovitosti a podmínkách a doplňující otázky podle role (prodávající: prohlášení o právních vadách, termín předání; kupující: způsob financování, termín složení peněz do úschovy). Formulář se průběžně ukládá a odesílá jedním tlačítkem.

@@ -1,44 +1,134 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import { AmountInput } from "@/components/amount-input";
 import { CopyLink } from "@/components/copy-link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { PropertyType } from "@/db/schema";
-import { formatDateTime, partySideLabels } from "@/lib/labels";
-import { caseFormSchema, formDataToObject, toFieldErrors, type FieldErrors } from "@/lib/validation/case";
-import { createCase, type CreateCaseState } from "../actions";
+import type { Currency, PropertyType } from "@/db/schema";
+import {
+  currencySymbols,
+  formatDateTime,
+  formatIsoDate,
+  formatMoney,
+  ownershipLabels,
+  partySideGenitive,
+  propertyTypeLabels,
+} from "@/lib/labels";
+import { cn } from "@/lib/utils";
+import {
+  caseFormSchema,
+  formDataToObject,
+  todayInPrague,
+  toFieldErrors,
+  type CaseFormData,
+  type FieldErrors,
+} from "@/lib/validation/case";
+import { createCase, type CreateCaseState, type IssuedLink } from "../actions";
 
 type Lawyer = { id: string; name: string; email: string };
+
+const STEPS = [
+  { title: "Typ nemovitosti", description: "Typ určuje, jaké údaje o nemovitosti budete zadávat.", fields: ["propertyType"] },
+  {
+    title: "Nemovitost",
+    description: "Údaje opište z listu vlastnictví; strany je ve formuláři jen potvrdí.",
+    fields: [
+      "address",
+      "parcelNumber",
+      "ownershipSheetNumber",
+      "cadastralArea",
+      "municipality",
+      "ownership",
+      "unitNumber",
+      "commonPartsShare",
+      "houseNumber",
+      "relatedParcels",
+    ],
+  },
+  { title: "Podmínky", description: "Dohodnuté podmínky převodu.", fields: ["priceAmount", "currency", "depositAmount", "paymentDeadline", "paymentMethod", "escrowType"] },
+  { title: "Strany", description: "Na tyto e-maily pak pošlete odkazy k vyplnění údajů.", fields: ["sellerEmail", "buyerEmail", "lawyerId"] },
+  { title: "Souhrn", description: "Zkontrolujte údaje. Po založení se vygenerují odkazy pro obě strany.", fields: [] },
+] as const;
+const LAST = STEPS.length - 1;
+
+const stepOf = (field: string) => Math.max(0, STEPS.findIndex((s) => (s.fields as readonly string[]).includes(field)));
 
 const selectClass =
   "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive";
 
 export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
   const requireLawyer = lawyers !== null;
+  const schema = caseFormSchema({ requireLawyer });
   const [state, formAction, pending] = useActionState<CreateCaseState, FormData>(createCase, { status: "idle" });
-  const [propertyType, setPropertyType] = useState<PropertyType>("flat");
-  const [clientErrors, setClientErrors] = useState<FieldErrors | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
-  if (state.status === "created") {
-    return <CreatedCase caseId={state.caseId} links={state.links} />;
+  const [step, setStep] = useState(0);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [summary, setSummary] = useState<CaseFormData | null>(null);
+  const [propertyType, setPropertyType] = useState<PropertyType>("flat");
+  const [currency, setCurrency] = useState<Currency>("CZK");
+  const [emails, setEmails] = useState({ seller: "", buyer: "" });
+
+  // Server-side validation errors (should be rare, the client validates the same schema): jump to the first one.
+  const [handledState, setHandledState] = useState(state);
+  if (state !== handledState) {
+    setHandledState(state);
+    if (state.status === "error") {
+      setErrors(state.errors);
+      setStep(Math.min(...Object.keys(state.errors).map(stepOf)));
+    }
   }
 
-  const errors = clientErrors ?? (state.status === "error" ? state.errors : {});
+  // Move focus to the step heading so keyboard and screen reader users know where they are.
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    headingRef.current?.focus();
+  }, [step]);
+
+  if (state.status === "created" && summary) {
+    const lawyerName = lawyers?.find((l) => l.id === summary.lawyerId)?.name;
+    return <CreatedCase caseId={state.caseId} links={state.links} data={summary} lawyerName={lawyerName} />;
+  }
+
+  function parse() {
+    return schema.safeParse(formDataToObject(new FormData(formRef.current!)));
+  }
+
+  function goNext() {
+    const result = parse();
+    const fields = STEPS[step].fields as readonly string[];
+    const allErrors = result.success ? {} : toFieldErrors(result.error);
+    const stepErrors = Object.fromEntries(Object.entries(allErrors).filter(([key]) => fields.includes(key)));
+    setErrors(stepErrors);
+    if (Object.keys(stepErrors).length > 0) {
+      formRef.current?.querySelector<HTMLElement>(`[name="${Object.keys(stepErrors)[0]}"]`)?.focus();
+      return;
+    }
+    if (step === LAST - 1) {
+      if (!result.success) {
+        // An earlier step became invalid (e.g. deposit vs. price); show it there.
+        setErrors(allErrors);
+        setStep(Math.min(...Object.keys(allErrors).map(stepOf)));
+        return;
+      }
+      setSummary(result.data);
+    }
+    setStep(step + 1);
+  }
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const result = caseFormSchema({ requireLawyer }).safeParse(formDataToObject(formData));
-    if (!result.success) {
-      setClientErrors(toFieldErrors(result.error));
-      return;
-    }
-    setClientErrors(null);
+    if (step < LAST) return goNext();
     // Called manually instead of via the form action prop, so React does not reset the inputs.
-    startTransition(() => formAction(formData));
+    startTransition(() => formAction(new FormData(event.currentTarget)));
   }
 
   const field = (name: string) => ({
@@ -48,17 +138,145 @@ export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
     "aria-describedby": errors[name] ? `${name}-error` : undefined,
   });
 
-  return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-8">
-      {Object.keys(errors).length > 0 && (
-        <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
-          Formulář obsahuje chyby. Opravte prosím zvýrazněná pole.
-        </p>
-      )}
+  const sameEmails = emails.seller.trim() !== "" && emails.seller.trim().toLowerCase() === emails.buyer.trim().toLowerCase();
 
-      {requireLawyer && (
-        <Section title="Advokát">
-          <Field label="Advokát, kterému případ patří" error={errors.lawyerId} name="lawyerId">
+  return (
+    <form ref={formRef} onSubmit={onSubmit} noValidate className="flex flex-col gap-6">
+      <Progress step={step} />
+
+      <div className="flex flex-col gap-1">
+        <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold outline-none">
+          {STEPS[step].title}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {STEPS[step].description}
+          {step > 0 && step < LAST && " Pole označená * jsou povinná."}
+        </p>
+      </div>
+
+      {/* All steps stay mounted (only hidden), so going back never loses typed data. */}
+      <div hidden={step !== 0}>
+        <fieldset>
+          <legend className="sr-only">Typ nemovitosti</legend>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {(["flat", "house"] as const).map((type) => (
+              <label
+                key={type}
+                className="flex cursor-pointer flex-col gap-1 rounded-lg border p-6 transition-colors hover:bg-muted/50 has-checked:border-primary has-checked:bg-primary/5 has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+              >
+                <input
+                  type="radio"
+                  name="propertyType"
+                  value={type}
+                  checked={propertyType === type}
+                  onChange={() => setPropertyType(type)}
+                  className="sr-only"
+                />
+                <span className="text-base font-medium">{type === "flat" ? "Byt" : "Rodinný dům"}</span>
+                <span className="text-sm text-muted-foreground">
+                  {type === "flat"
+                    ? "Bytová jednotka v domě, s podílem na společných částech."
+                    : "Dům s číslem popisným a pozemky, na kterých stojí."}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </div>
+
+      <div hidden={step !== 1} className="flex flex-col gap-4">
+        <Field label="Adresa nemovitosti" name="address" required error={errors.address} hint="Zatím se zadává ručně, ověření přes RÚIAN přibude později.">
+          <Input {...field("address")} placeholder="např. Vinohradská 1234/56, 120 00 Praha 2" />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {propertyType === "flat" ? (
+            <>
+              <Field label="Číslo jednotky" name="unitNumber" required error={errors.unitNumber}>
+                <Input {...field("unitNumber")} placeholder="např. 1234/12" />
+              </Field>
+              <Field label="Podíl na společných částech" name="commonPartsShare" required error={errors.commonPartsShare}>
+                <Input {...field("commonPartsShare")} placeholder="např. 6420/125430" />
+              </Field>
+            </>
+          ) : (
+            <>
+              <Field label="Číslo popisné" name="houseNumber" required error={errors.houseNumber}>
+                <Input {...field("houseNumber")} inputMode="numeric" placeholder="např. 321" />
+              </Field>
+              <Field label="Související pozemky" name="relatedParcels" error={errors.relatedParcels} hint="Parcelní čísla oddělte čárkou, např. 2346, 2347/1.">
+                <Input {...field("relatedParcels")} />
+              </Field>
+            </>
+          )}
+          <Field label="Parcelní číslo" name="parcelNumber" required error={errors.parcelNumber}>
+            <Input {...field("parcelNumber")} placeholder="např. 2345" />
+          </Field>
+          <Field label="Číslo listu vlastnictví" name="ownershipSheetNumber" required error={errors.ownershipSheetNumber}>
+            <Input {...field("ownershipSheetNumber")} inputMode="numeric" placeholder="např. 5678" />
+          </Field>
+          <Field label="Katastrální území" name="cadastralArea" required error={errors.cadastralArea}>
+            <Input {...field("cadastralArea")} placeholder="např. Vinohrady" />
+          </Field>
+          <Field label="Obec" name="municipality" required error={errors.municipality}>
+            <Input {...field("municipality")} placeholder="např. Praha" />
+          </Field>
+        </div>
+        <Field
+          label="Vlastnictví"
+          name="ownership"
+          required
+          error={errors.ownership}
+          hint="Podle listu vlastnictví. U SJM musí nemovitost prodat oba manželé společně."
+        >
+          <select {...field("ownership")} defaultValue="" className={selectClass}>
+            <option value="" disabled>
+              Vyberte typ vlastnictví
+            </option>
+            {Object.entries(ownershipLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+
+      <div hidden={step !== 2} className="flex flex-col gap-4">
+        <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
+          <Field label="Kupní cena" name="priceAmount" required error={errors.priceAmount}>
+            <AmountInput {...field("priceAmount")} suffix={currencySymbols[currency]} placeholder="např. 8 250 000" />
+          </Field>
+          <Field label="Měna" name="currency" required error={errors.currency}>
+            <select {...field("currency")} value={currency} onChange={(e) => setCurrency(e.target.value as Currency)} className={selectClass}>
+              <option value="CZK">CZK (Kč)</option>
+              <option value="EUR">EUR (€)</option>
+            </select>
+          </Field>
+        </div>
+        <Field
+          label="Záloha / rezervační poplatek"
+          name="depositAmount"
+          error={errors.depositAmount}
+          hint={`Nepovinné. Ve stejné měně jako kupní cena (${currency}).`}
+        >
+          <AmountInput {...field("depositAmount")} suffix={currencySymbols[currency]} />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Lhůta pro úhradu" name="paymentDeadline" required error={errors.paymentDeadline} hint="Do kdy má kupující složit kupní cenu do úschovy.">
+            <Input {...field("paymentDeadline")} type="date" min={todayInPrague()} />
+          </Field>
+          <Field label="Způsob úhrady" name="paymentMethod" required error={errors.paymentMethod}>
+            <Input {...field("paymentMethod")} defaultValue="Bankovním převodem do advokátní úschovy" />
+          </Field>
+        </div>
+        <Field label="Typ úschovy" name="escrowType" required error={errors.escrowType}>
+          <Input {...field("escrowType")} defaultValue="Advokátní úschova" />
+        </Field>
+      </div>
+
+      <div hidden={step !== 3} className="flex flex-col gap-4">
+        {requireLawyer && (
+          <Field label="Advokát, kterému případ patří" name="lawyerId" required error={errors.lawyerId}>
             <select {...field("lawyerId")} defaultValue="" className={selectClass}>
               <option value="" disabled>
                 Vyberte advokáta
@@ -70,129 +288,44 @@ export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
               ))}
             </select>
           </Field>
-        </Section>
+        )}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="E-mail prodávajícího" name="sellerEmail" required error={errors.sellerEmail}>
+            <Input
+              {...field("sellerEmail")}
+              type="email"
+              autoComplete="off"
+              value={emails.seller}
+              onChange={(e) => setEmails({ ...emails, seller: e.target.value })}
+            />
+          </Field>
+          <Field label="E-mail kupujícího" name="buyerEmail" required error={errors.buyerEmail}>
+            <Input
+              {...field("buyerEmail")}
+              type="email"
+              autoComplete="off"
+              value={emails.buyer}
+              onChange={(e) => setEmails({ ...emails, buyer: e.target.value })}
+            />
+          </Field>
+        </div>
+        {sameEmails && <SameEmailWarning />}
+      </div>
+
+      {step === LAST && summary && (
+        <Summary data={summary} lawyerName={lawyers?.find((l) => l.id === summary.lawyerId)?.name} onEdit={setStep} sameEmails={sameEmails} />
       )}
 
-      <Section title="Nemovitost" description="Údaje opište z listu vlastnictví, strany je ve formuláři jen potvrdí.">
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-sm font-medium">Typ nemovitosti</legend>
-          <div className="flex gap-6">
-            {(["flat", "house"] as const).map((type) => (
-              <label key={type} className="flex items-center gap-2 text-sm">
-                <input
-                  type="radio"
-                  name="propertyType"
-                  value={type}
-                  checked={propertyType === type}
-                  onChange={() => setPropertyType(type)}
-                />
-                {type === "flat" ? "Byt (jednotka)" : "Rodinný dům"}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-
-        <Field
-          label="Adresa nemovitosti"
-          name="address"
-          error={errors.address}
-          hint="Zatím se zadává ručně, ověření přes RÚIAN přibude později."
-        >
-          <Input {...field("address")} placeholder="Vinohradská 1234/56, 120 00 Praha 2" />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Parcelní číslo" name="parcelNumber" error={errors.parcelNumber}>
-            <Input {...field("parcelNumber")} placeholder="2345" />
-          </Field>
-          <Field label="Číslo listu vlastnictví" name="ownershipSheetNumber" error={errors.ownershipSheetNumber}>
-            <Input {...field("ownershipSheetNumber")} inputMode="numeric" placeholder="5678" />
-          </Field>
-          <Field label="Katastrální území" name="cadastralArea" error={errors.cadastralArea}>
-            <Input {...field("cadastralArea")} placeholder="Vinohrady" />
-          </Field>
-          <Field label="Obec" name="municipality" error={errors.municipality}>
-            <Input {...field("municipality")} placeholder="Praha" />
-          </Field>
-          {propertyType === "flat" ? (
-            <>
-              <Field label="Číslo jednotky" name="unitNumber" error={errors.unitNumber}>
-                <Input {...field("unitNumber")} placeholder="1234/12" />
-              </Field>
-              <Field
-                label="Podíl na společných částech"
-                name="commonPartsShare"
-                error={errors.commonPartsShare}
-              >
-                <Input {...field("commonPartsShare")} placeholder="6420/125430" />
-              </Field>
-            </>
-          ) : (
-            <>
-              <Field label="Číslo popisné" name="houseNumber" error={errors.houseNumber}>
-                <Input {...field("houseNumber")} inputMode="numeric" placeholder="123" />
-              </Field>
-              <Field
-                label="Související pozemky (nepovinné)"
-                name="relatedParcels"
-                error={errors.relatedParcels}
-                hint="Parcelní čísla oddělte čárkou, např. 2346, 2347/1."
-              >
-                <Input {...field("relatedParcels")} />
-              </Field>
-            </>
-          )}
-        </div>
-      </Section>
-
-      <Section title="Dohodnuté podmínky">
-        <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
-          <Field label="Kupní cena" name="priceAmount" error={errors.priceAmount}>
-            <Input {...field("priceAmount")} inputMode="decimal" placeholder="7 500 000" />
-          </Field>
-          <Field label="Měna" name="currency" error={errors.currency}>
-            <select {...field("currency")} defaultValue="CZK" className={selectClass}>
-              <option value="CZK">CZK</option>
-              <option value="EUR">EUR</option>
-            </select>
-          </Field>
-        </div>
-        <Field
-          label="Záloha / rezervační poplatek (nepovinné)"
-          name="depositAmount"
-          error={errors.depositAmount}
-          hint="Ve stejné měně jako kupní cena."
-        >
-          <Input {...field("depositAmount")} inputMode="decimal" placeholder="200 000" />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Způsob úhrady" name="paymentMethod" error={errors.paymentMethod}>
-            <Input {...field("paymentMethod")} defaultValue="Bankovním převodem do advokátní úschovy" />
-          </Field>
-          <Field label="Lhůta úhrady" name="paymentDeadline" error={errors.paymentDeadline}>
-            <Input {...field("paymentDeadline")} placeholder="Do 10 dnů od podpisu kupní smlouvy" />
-          </Field>
-        </div>
-        <Field label="Typ úschovy" name="escrowType" error={errors.escrowType}>
-          <Input {...field("escrowType")} defaultValue="Advokátní úschova" />
-        </Field>
-      </Section>
-
-      <Section title="Smluvní strany" description="Na tyto e-maily pošlete odkazy k vyplnění údajů.">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="E-mail prodávajícího" name="sellerEmail" error={errors.sellerEmail}>
-            <Input {...field("sellerEmail")} type="email" autoComplete="off" />
-          </Field>
-          <Field label="E-mail kupujícího" name="buyerEmail" error={errors.buyerEmail}>
-            <Input {...field("buyerEmail")} type="email" autoComplete="off" />
-          </Field>
-        </div>
-      </Section>
-
-      <div className="flex gap-3">
+      <div className="flex flex-wrap items-center gap-3 border-t pt-6">
+        {step > 0 && (
+          <Button type="button" variant="outline" onClick={() => setStep(step - 1)} disabled={pending}>
+            Zpět
+          </Button>
+        )}
         <Button type="submit" disabled={pending}>
-          {pending ? "Zakládám…" : "Založit případ a vygenerovat odkazy"}
+          {step < LAST ? "Pokračovat" : pending ? "Zakládám…" : "Založit případ a vygenerovat odkazy"}
         </Button>
-        <Link href="/admin/pripady" className={buttonVariants({ variant: "ghost" })}>
+        <Link href="/admin/pripady" className={cn(buttonVariants({ variant: "ghost" }), "ml-auto")}>
           Zrušit
         </Link>
       </div>
@@ -200,60 +333,199 @@ export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
   );
 }
 
-function CreatedCase({ caseId, links }: { caseId: string; links: { side: "seller" | "buyer"; path: string; expiresAt: Date }[] }) {
+function Progress({ step }: { step: number }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm font-medium" aria-live="polite">
+        Krok {step + 1} z {STEPS.length} — {STEPS[step].title}
+      </p>
+      <ol className="grid grid-cols-5 gap-1" aria-hidden>
+        {STEPS.map((s, i) => (
+          <li key={s.title} className={cn("h-1 rounded-full", i <= step ? "bg-primary" : "bg-muted")} />
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function SameEmailWarning() {
+  return (
+    <p role="status" className="rounded-lg border border-warning-foreground/30 bg-warning p-3 text-sm text-warning-foreground">
+      Prodávající i kupující mají stejný e-mail. Pokud je to záměr, můžete pokračovat; jinak e-mail opravte.
+    </p>
+  );
+}
+
+function Summary({
+  data,
+  lawyerName,
+  onEdit,
+  sameEmails,
+}: {
+  data: CaseFormData;
+  lawyerName?: string;
+  onEdit: (step: number) => void;
+  sameEmails: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      <SummarySection title="Nemovitost" onEdit={() => onEdit(1)}>
+        <PropertyItems data={data} />
+      </SummarySection>
+      <SummarySection title="Podmínky" onEdit={() => onEdit(2)}>
+        <TermsItems data={data} />
+      </SummarySection>
+      <SummarySection title="Strany" onEdit={() => onEdit(3)}>
+        {lawyerName && <Item label="Advokát">{lawyerName}</Item>}
+        <Item label="Prodávající">{data.sellerEmail}</Item>
+        <Item label="Kupující">{data.buyerEmail}</Item>
+      </SummarySection>
+      {sameEmails && <SameEmailWarning />}
+    </div>
+  );
+}
+
+function PropertyItems({ data }: { data: CaseFormData }) {
+  return (
+    <>
+      <Item label="Typ">{propertyTypeLabels[data.propertyType]}</Item>
+      <Item label="Adresa">{data.address}</Item>
+      {data.propertyType === "flat" ? (
+        <>
+          <Item label="Číslo jednotky">{data.unitNumber}</Item>
+          <Item label="Podíl na spol. částech">{data.commonPartsShare}</Item>
+        </>
+      ) : (
+        <>
+          <Item label="Číslo popisné">{data.houseNumber}</Item>
+          {data.relatedParcels && <Item label="Související pozemky">{data.relatedParcels}</Item>}
+        </>
+      )}
+      <Item label="Parcelní číslo">{data.parcelNumber}</Item>
+      <Item label="List vlastnictví">{data.ownershipSheetNumber}</Item>
+      <Item label="Katastrální území">{data.cadastralArea}</Item>
+      <Item label="Obec">{data.municipality}</Item>
+      <Item label="Vlastnictví">{ownershipLabels[data.ownership]}</Item>
+    </>
+  );
+}
+
+function TermsItems({ data }: { data: CaseFormData }) {
+  return (
+    <>
+      <Item label="Kupní cena">{formatMoney(data.priceAmount, data.currency)}</Item>
+      <Item label="Záloha">{data.depositAmount !== undefined ? formatMoney(data.depositAmount, data.currency) : "—"}</Item>
+      <Item label="Lhůta pro úhradu">{formatIsoDate(data.paymentDeadline)}</Item>
+      <Item label="Způsob úhrady">{data.paymentMethod}</Item>
+      <Item label="Typ úschovy">{data.escrowType}</Item>
+    </>
+  );
+}
+
+function SummarySection({ title, onEdit, children }: { title: string; onEdit: () => void; children: React.ReactNode }) {
+  return (
+    <section className="rounded-lg border p-4">
+      <div className="mb-3 flex items-center justify-between gap-4">
+        <h3 className="font-medium">{title}</h3>
+        <Button type="button" variant="ghost" size="sm" onClick={onEdit}>
+          Upravit
+        </Button>
+      </div>
+      <dl className="grid grid-cols-1 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[12rem_1fr]">{children}</dl>
+    </section>
+  );
+}
+
+function CreatedCase({
+  caseId,
+  links,
+  data,
+  lawyerName,
+}: {
+  caseId: string;
+  links: IssuedLink[];
+  data: CaseFormData;
+  lawyerName?: string;
+}) {
   return (
     <div className="flex flex-col gap-6">
-      <div className="rounded-lg border bg-muted/40 p-4">
-        <p className="font-medium">Případ je založený.</p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Odkazy zkopírujte a pošlete stranám. Zobrazují se jen teď; když se ztratí, vygenerujte v detailu
-          případu nový.
-        </p>
+      <div role="status" className="rounded-lg border border-success-foreground/30 bg-success p-4 text-success-foreground">
+        <p className="font-medium">Případ je založený a odkazy pro strany jsou připravené.</p>
       </div>
-      {links.map((link) => (
-        <div key={link.side} className="flex flex-col gap-2">
-          <Label>Odkaz pro: {partySideLabels[link.side].toLowerCase()}</Label>
-          <CopyLink path={link.path} label={`Odkaz pro ${partySideLabels[link.side].toLowerCase()}`} />
-          <p className="text-xs text-muted-foreground">Platí do {formatDateTime(link.expiresAt)}.</p>
-        </div>
-      ))}
+
+      <section className="flex flex-col gap-4">
+        <h2 className="text-lg font-semibold">Odkazy pro strany</h2>
+        <p className="text-sm text-muted-foreground">
+          Odkazy pošlete stranám sami, například e-mailem — aplikace pozvánky zatím neposílá. Každý odkaz platí 14 dní
+          (do {formatDateTime(links[0].expiresAt)}). Z bezpečnostních důvodů se zobrazují jen teď; když se ztratí,
+          vygenerujete v detailu případu nový.
+        </p>
+        {links.map((link) => (
+          <div key={link.side} className="flex flex-col gap-2">
+            <Label htmlFor={`link-${link.side}`}>Odkaz pro {partySideGenitive[link.side]}</Label>
+            <CopyLink id={`link-${link.side}`} path={link.path} label={`Odkaz pro ${partySideGenitive[link.side]}`} />
+            <p className="text-xs text-muted-foreground">
+              Pošlete na {link.side === "seller" ? data.sellerEmail : data.buyerEmail}.
+            </p>
+          </div>
+        ))}
+      </section>
+
+      <section className="rounded-lg border p-4">
+        <h2 className="mb-3 font-medium">Rekapitulace případu</h2>
+        <dl className="grid grid-cols-1 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[12rem_1fr]">
+          {lawyerName && <Item label="Advokát">{lawyerName}</Item>}
+          <PropertyItems data={data} />
+          <TermsItems data={data} />
+        </dl>
+      </section>
+
       <div>
-        <Link href={`/admin/pripady/${caseId}`} className={buttonVariants()}>
-          Přejít na případ
+        <Link href={`/admin/pripady/${caseId}`} className={buttonVariants({ variant: "outline" })}>
+          Přejít na detail případu
         </Link>
       </div>
     </div>
   );
 }
 
-function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+function Item({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-4">
-      <div>
-        <h2 className="text-lg font-semibold">{title}</h2>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
-      </div>
-      {children}
-    </section>
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="mb-2 sm:mb-0">{children}</dd>
+    </>
   );
 }
 
 function Field({
   label,
   name,
+  required,
   error,
   hint,
   children,
 }: {
   label: string;
   name: string;
+  required?: boolean;
   error?: string;
   hint?: string;
   children: React.ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor={name}>{label}</Label>
+      <Label htmlFor={name}>
+        {label}
+        {required && (
+          <>
+            <span aria-hidden className="text-destructive">
+              *
+            </span>
+            <span className="sr-only">(povinné)</span>
+          </>
+        )}
+      </Label>
       {children}
       {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
       {error && (

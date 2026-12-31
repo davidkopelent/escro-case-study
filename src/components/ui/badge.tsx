@@ -18,6 +18,11 @@ const badgeVariants = cva(
         ghost:
           "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
         link: "text-primary underline-offset-4 hover:underline",
+        // Case status variants (see caseStatusBadge in lib/labels.ts).
+        info: "bg-primary/10 text-primary",
+        warning: "bg-warning text-warning-foreground",
+        success: "bg-success text-success-foreground",
+        muted: "bg-muted text-muted-foreground",
       },
     },
     defaultVariants: {

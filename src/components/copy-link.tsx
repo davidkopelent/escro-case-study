@@ -7,23 +7,44 @@ import { Input } from "@/components/ui/input";
 const subscribe = () => () => {};
 
 /** Shows an absolute party link with a copy button. `path` is e.g. /formular/<token>. */
-export function CopyLink({ path, label }: { path: string; label: string }) {
+export function CopyLink({ path, label, id }: { path: string; label: string; id?: string }) {
   const origin = useSyncExternalStore(subscribe, () => window.location.origin, () => "");
   const url = `${origin}${path}`;
   const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   async function copy() {
-    await navigator.clipboard.writeText(url);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(url);
+      setFailed(false);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // The browser can block clipboard access; the text field stays selectable as a fallback.
+      setFailed(true);
+    }
   }
 
   return (
-    <div className="flex gap-2">
-      <Input readOnly value={url} aria-label={label} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
-      <Button type="button" variant="outline" onClick={copy}>
-        {copied ? "Zkopírováno" : "Kopírovat"}
-      </Button>
+    <div className="flex flex-col gap-1">
+      <div className="flex gap-2">
+        <Input
+          id={id}
+          readOnly
+          value={url}
+          aria-label={label}
+          onFocus={(e) => e.currentTarget.select()}
+          className="font-mono text-xs"
+        />
+        <Button type="button" variant="outline" onClick={copy}>
+          {copied ? "Zkopírováno" : "Kopírovat"}
+        </Button>
+      </div>
+      {failed && (
+        <p role="alert" className="text-xs text-destructive">
+          Kopírování se nepovedlo. Označte odkaz v poli a zkopírujte ho ručně (Ctrl+C / ⌘C).
+        </p>
+      )}
     </div>
   );
 }

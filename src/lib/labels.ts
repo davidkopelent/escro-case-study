@@ -1,4 +1,4 @@
-import type { CaseStatus, Currency, PartySide, PropertyType } from "@/db/schema";
+import type { CaseStatus, Currency, Ownership, PartySide, PropertyType } from "@/db/schema";
 
 export const caseStatusLabels: Record<CaseStatus, string> = {
   created: "Založeno",
@@ -6,6 +6,15 @@ export const caseStatusLabels: Record<CaseStatus, string> = {
   filled: "Vyplněno oběma stranami",
   reviewed: "Zkontrolováno",
   cancelled: "Zrušeno",
+};
+
+/** Badge variant per status, so every status is visually distinct (AGENTS.md: status always as Badge). */
+export const caseStatusBadge: Record<CaseStatus, "outline" | "warning" | "info" | "success" | "muted"> = {
+  created: "outline",
+  waiting_parties: "warning",
+  filled: "info",
+  reviewed: "success",
+  cancelled: "muted",
 };
 
 export const propertyTypeLabels: Record<PropertyType, string> = {
@@ -17,6 +26,20 @@ export const partySideLabels: Record<PartySide, string> = {
   seller: "Prodávající",
   buyer: "Kupující",
 };
+
+/** Genitive, for "Odkaz pro prodávajícího". */
+export const partySideGenitive: Record<PartySide, string> = {
+  seller: "prodávajícího",
+  buyer: "kupujícího",
+};
+
+export const ownershipLabels: Record<Ownership, string> = {
+  sole: "Výlučné vlastnictví",
+  community_property: "Společné jmění manželů (SJM)",
+  co_ownership: "Podílové spoluvlastnictví",
+};
+
+export const currencySymbols: Record<Currency, string> = { CZK: "Kč", EUR: "€" };
 
 export const roleLabels = {
   lawyer: "Advokát",
@@ -30,9 +53,21 @@ export const auditActionLabels: Record<string, string> = {
 };
 
 export function formatMoney(amount: number, currency: Currency): string {
-  return new Intl.NumberFormat("cs-CZ", { style: "currency", currency, maximumFractionDigits: 2 }).format(
-    amount,
-  );
+  // Whole amounts without decimals (8 250 000 Kč), otherwise two (8 250 000,50 Kč).
+  const fractionDigits = Number.isInteger(amount) ? 0 : 2;
+  return new Intl.NumberFormat("cs-CZ", {
+    style: "currency",
+    currency,
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  }).format(amount);
+}
+
+/** Formats an ISO date (YYYY-MM-DD) as 31. 12. 2026; older free-text values are shown as they are. */
+export function formatIsoDate(value: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const [y, m, d] = value.split("-").map(Number);
+  return `${d}. ${m}. ${y}`;
 }
 
 export function formatDate(date: Date): string {

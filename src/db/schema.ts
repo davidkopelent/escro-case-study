@@ -21,9 +21,14 @@ export type Address = {
   verifiedAt: string | null;
 };
 
+/** Ownership as recorded in the list of ownership (list vlastnictví). */
+export const ownershipValues = ["sole", "community_property", "co_ownership"] as const;
+export type Ownership = (typeof ownershipValues)[number];
+
 /** Označení nemovitosti, entered by the lawyer (katastrální zákon § 8). */
 export type Property = {
   address: Address;
+  ownership: Ownership;
   parcelNumber: string;
   cadastralArea: string;
   municipality: string;
@@ -45,6 +50,7 @@ export type Terms = {
   price: { amount: number; currency: Currency };
   deposit: { amount: number } | null;
   paymentMethod: string;
+  /** ISO date (YYYY-MM-DD). */
   paymentDeadline: string;
   escrowType: string;
 };
@@ -95,7 +101,7 @@ export const parties = pgTable("parties", {
   tokenHash: text("token_hash").unique(),
   tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
   submittedAt: timestamp("submitted_at", { withTimezone: true }),
-  // Shape is defined by the party form Zod schema (spec 03), incl. nested `spouse`.
+  // Shape is defined by the party form Zod schema (docs/specs/04-party-form.md), incl. nested `spouse`.
   data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
   // A unique index rather than a unique constraint: drizzle-kit 0.31 does not read composite
   // unique constraints back from Postgres 18 and would offer to truncate the table on every push.
