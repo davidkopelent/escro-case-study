@@ -241,3 +241,7 @@ Login nemá omezení počtu pokusů ani CSRF token navíc (Server Actions kontro
 - Karta strany v detailu říká v každém stavu odkazu, že se odkaz zobrazuje jen jednou a co udělá nový (starý přestane platit). Chování zůstává: platný odkaz se zruší a vygeneruje nový.
 - Escro admin vidí v detailu nahoře štítek „Admin pohled — případ advokáta {jméno}“; jméno advokáta v podnadpisu tím odpadlo, aby se neopakovalo.
 **Proč:** Nálezy z E2E testu: hlášky zůstávaly viset po opravě, příklad účtu byl neplatný a admin nemusel poznat, že je v cizím případu.
+
+## Průvodce založením: potvrzení před zahozením
+**Rozhodnutí:** Když je v průvodci něco vyplněné, „Zrušit“ otevře dialog „Zahodit rozpracovaný případ?“ a zavření nebo obnovení karty upozorní prohlížečem. Nevyplněný průvodce odejde bez dotazu. Odkazy v hlavičce administrace dialog nespouští.
+**Proč:** Vyplnění průvodce zabere několik minut a rozpracovaný případ se neukládá; jedno kliknutí ho nesmí zahodit (AGENTS.md: destruktivní akce s potvrzením).

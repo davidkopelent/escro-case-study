@@ -2,10 +2,21 @@
 
 import { CircleCheck, TriangleAlert } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { AddressAutocomplete, type AddressInputValue } from "@/components/address-autocomplete";
 import { AmountInput } from "@/components/amount-input";
 import { CopyLink } from "@/components/copy-link";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -88,6 +99,18 @@ export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
   const [currency, setCurrency] = useState<Currency>("CZK");
   const [emails, setEmails] = useState({ seller: "", buyer: "" });
   const [address, setAddress] = useState<AddressInputValue>({ text: "", code: null, verifiedAt: null });
+  // Something was filled in: leaving the wizard then asks first, so typed data is not lost by accident.
+  const [dirty, setDirty] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const router = useRouter();
+  const unsaved = dirty && state.status !== "created";
+
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
 
   // Server-side validation errors (should be rare, the client validates the same schema): jump to the first one.
   const [handledState, setHandledState] = useState(state);
@@ -175,7 +198,10 @@ export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
     <form
       ref={formRef}
       onSubmit={onSubmit}
-      onChange={recheckErrors}
+      onChange={() => {
+        setDirty(true);
+        recheckErrors();
+      }}
       noValidate
       className="flex flex-col gap-6 rounded-lg border bg-card p-6">
       <Progress step={step} />
@@ -381,10 +407,42 @@ export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
         <Button type="submit" disabled={pending}>
           {step < LAST ? "Pokračovat" : pending ? "Zakládám…" : "Založit případ a vygenerovat odkazy"}
         </Button>
-        <Link href="/admin/pripady" className={cn(buttonVariants({ variant: "ghost" }), "ml-auto")}>
+        <Link
+          href="/admin/pripady"
+          className={cn(buttonVariants({ variant: "ghost" }), "ml-auto")}
+          onClick={(event) => {
+            if (!unsaved) return;
+            event.preventDefault();
+            setConfirmLeave(true);
+          }}
+        >
           Zrušit
         </Link>
       </div>
+
+      <AlertDialog open={confirmLeave} onOpenChange={setConfirmLeave}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Zahodit rozpracovaný případ?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Vyplněné údaje se neuloží a případ se nezaloží. Pokud chcete pokračovat později, budete je muset zadat
+              znovu.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Pokračovat ve vyplňování</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                setDirty(false);
+                router.push("/admin/pripady");
+              }}
+            >
+              Zahodit a odejít
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </form>
   );
 }
