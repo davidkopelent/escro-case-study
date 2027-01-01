@@ -49,8 +49,8 @@ type Outcome = "submitted" | "expired" | "invalid" | "revoked";
 
 const stepTitles: Record<StepId, string> = {
   intro: "Nemovitost a podmínky",
-  person: "Kdo jste",
-  spouse: "Manžel nebo manželka",
+  person: "Osobní údaje",
+  spouse: "Společné jmění",
   role: "Platba a další údaje",
   summary: "Souhrn a odeslání",
 };
@@ -306,7 +306,8 @@ export function PartyForm({
       </div>
 
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-6">
-        <Card className="gap-6 p-4 sm:p-6">
+        {/* overflow-visible: the address suggestions may reach below the card and must not be cut off. */}
+        <Card className="gap-6 overflow-visible p-4 sm:p-6">
           <div className="flex flex-col gap-1">
             <h1 ref={headingRef} tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">
               {stepTitles[step]}

@@ -160,7 +160,12 @@ export function AddressAutocomplete({
       )}
 
       {showPanel && (
-        <div className="absolute top-12 right-0 left-0 z-20 overflow-hidden rounded-md border bg-card shadow-md">
+        <div
+          className="absolute top-12 right-0 left-0 z-20 overflow-hidden rounded-md border bg-card shadow-md"
+          // Keep focus in the input for the whole panel (options and the list's scrollbar), so blur does not
+          // close the list before a click lands or while the list is being scrolled.
+          onMouseDown={(event) => event.preventDefault()}
+        >
           {status === "loading" && (
             <p className="flex min-h-11 items-center gap-2 px-3 text-sm text-muted-foreground">
               <LoaderCircle aria-hidden className="size-4 animate-spin" />
@@ -172,15 +177,18 @@ export function AddressAutocomplete({
             <p className="px-3 py-3 text-sm">Vyhledávání adres teď nefunguje — adresu můžete zadat ručně.</p>
           )}
           {status === "results" && (
-            <ul id={listId} role="listbox" aria-label="Návrhy adres z RÚIAN" className="max-h-72 overflow-y-auto py-1">
+            <ul
+              id={listId}
+              role="listbox"
+              aria-label="Návrhy adres z RÚIAN"
+              className="max-h-[min(18rem,45dvh)] overflow-y-auto overscroll-contain py-1"
+            >
               {suggestions.map((suggestion, i) => (
                 <li
                   key={suggestion.code}
                   id={`${listId}-${i}`}
                   role="option"
                   aria-selected={i === active}
-                  // Keep focus in the input so blur does not close the list before the click lands.
-                  onMouseDown={(event) => event.preventDefault()}
                   onClick={() => select(suggestion)}
                   onMouseEnter={() => setActive(i)}
                   className={cn(
