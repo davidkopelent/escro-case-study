@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleAlert, LoaderCircle, TriangleAlert } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AddressAutocomplete } from "@/components/address-autocomplete";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,14 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { PartySide, Property, PropertyType, Terms } from "@/db/schema";
-import { formatIsoDate, formatMoney, ownershipLabels, partySideGenitive, propertyTypeLabels } from "@/lib/labels";
+import {
+  formatAccount,
+  formatIsoDate,
+  formatMoney,
+  ownershipLabels,
+  partySideGenitive,
+  propertyTypeLabels,
+} from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import {
   resumeStep,
@@ -22,12 +29,13 @@ import {
   type StepId,
 } from "@/lib/validation/party";
 import { saveDraft, submitForm } from "./actions";
-import { ExpiredScreen, InvalidScreen, SubmittedScreen } from "./screens";
+import { ExpiredScreen, InvalidScreen, RevokedScreen, SubmittedScreen } from "./screens";
 
 type Props = {
   token: string;
   side: PartySide;
   lawyerName: string;
+  lawyerEmail: string;
   propertyType: PropertyType;
   property: Property;
   terms: Terms;
@@ -37,7 +45,7 @@ type Props = {
 };
 
 type SaveState = "idle" | "pending" | "saving" | "saved" | "error";
-type Outcome = "submitted" | "expired" | "invalid";
+type Outcome = "submitted" | "expired" | "invalid" | "revoked";
 
 const stepTitles: Record<StepId, string> = {
   intro: "Nemovitost a podmínky",
@@ -51,8 +59,21 @@ const textareaClass =
   "min-h-24 w-full rounded-md border border-input bg-card px-3 py-2 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm";
 
 const AUTOSAVE_DELAY_MS = 800;
+// A failed save is retried on its own: after 3 s, then twice as long each time, at most every 30 s.
+const RETRY_FIRST_MS = 3000;
+const RETRY_MAX_MS = 30000;
 
-export function PartyForm({ token, side, lawyerName, propertyType, property, terms, initialValues, hasDraft }: Props) {
+export function PartyForm({
+  token,
+  side,
+  lawyerName,
+  lawyerEmail,
+  propertyType,
+  property,
+  terms,
+  initialValues,
+  hasDraft,
+}: Props) {
   const [values, setValues] = useState<FormValues>(initialValues);
   const [step, setStep] = useState<StepId>(() => resumeStep(side, initialValues));
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -69,23 +90,41 @@ export function PartyForm({ token, side, lawyerName, propertyType, property, ter
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const dirty = useRef(false);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const retryDelay = useRef(RETRY_FIRST_MS);
+  const submittingRef = useRef(false);
 
-  function save() {
-    clearTimeout(timer.current);
-    if (!dirty.current) return;
-    dirty.current = false;
-    queue.current = queue.current.then(async () => {
-      setSaveState("saving");
-      try {
-        const { status } = await saveDraft(token, latest.current);
-        if (status === "saved") setSaveState(dirty.current ? "pending" : "saved");
-        else setOutcome(status);
-      } catch {
-        dirty.current = true;
-        setSaveState("error");
-      }
-    });
-  }
+  // Uses only refs and state setters, so one stable function serves timers and event listeners.
+  const save = useCallback(
+    function run() {
+      clearTimeout(timer.current);
+      clearTimeout(retryTimer.current);
+      if (!dirty.current) return;
+      dirty.current = false;
+      queue.current = queue.current.then(async () => {
+        setSaveState("saving");
+        try {
+          const { status } = await saveDraft(token, latest.current);
+          retryDelay.current = RETRY_FIRST_MS;
+          if (status === "saved") setSaveState(dirty.current ? "pending" : "saved");
+          else setOutcome(status);
+        } catch {
+          // The values stay in the page; they are sent again automatically until a save succeeds.
+          dirty.current = true;
+          setSaveState("error");
+          retryTimer.current = setTimeout(run, retryDelay.current);
+          retryDelay.current = Math.min(retryDelay.current * 2, RETRY_MAX_MS);
+        }
+      });
+    },
+    [token],
+  );
+
+  // Back online: save right away instead of waiting for the next retry.
+  useEffect(() => {
+    window.addEventListener("online", save);
+    return () => window.removeEventListener("online", save);
+  }, [save]);
 
   // Warn before leaving while something is not saved yet.
   useEffect(() => {
@@ -105,7 +144,13 @@ export function PartyForm({ token, side, lawyerName, propertyType, property, ter
     headingRef.current?.focus();
   }, [step]);
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      clearTimeout(retryTimer.current);
+    },
+    [],
+  );
 
   if (outcome === "submitted")
     return (
@@ -116,7 +161,13 @@ export function PartyForm({ token, side, lawyerName, propertyType, property, ter
   if (outcome === "expired")
     return (
       <Shell saveState="idle">
-        <ExpiredScreen />
+        <ExpiredScreen lawyerName={lawyerName} lawyerEmail={lawyerEmail} />
+      </Shell>
+    );
+  if (outcome === "revoked")
+    return (
+      <Shell saveState="idle">
+        <RevokedScreen lawyerName={lawyerName} lawyerEmail={lawyerEmail} />
       </Shell>
     );
   if (outcome === "invalid")
@@ -176,6 +227,9 @@ export function PartyForm({ token, side, lawyerName, propertyType, property, ter
     const stepErrors = validateStep("summary", side, values);
     setErrors(stepErrors);
     if (Object.keys(stepErrors).length > 0) return focusFirstError(stepErrors);
+    // A double click must not send twice; the ref blocks it before React re-renders the disabled button.
+    if (submittingRef.current) return;
+    submittingRef.current = true;
 
     clearTimeout(timer.current);
     setSubmitting(true);
@@ -197,6 +251,7 @@ export function PartyForm({ token, side, lawyerName, propertyType, property, ter
     } catch {
       setSubmitError(true);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
@@ -219,12 +274,35 @@ export function PartyForm({ token, side, lawyerName, propertyType, property, ter
       <div className="flex flex-col gap-2">
         <p className="text-sm font-medium" aria-live="polite">
           Krok {index + 1} {[2, 3, 4].includes(steps.length) ? "ze" : "z"} {steps.length}
+          {/* On a phone the step names don't fit under the bar, so at least the next one is named. */}
+          {index < steps.length - 1 && (
+            <span className="font-normal text-muted-foreground sm:hidden">
+              {" "}
+              · další: {stepTitles[steps[index + 1]]}
+            </span>
+          )}
         </p>
-        <ol className="flex gap-1" aria-hidden>
+        <ol className="grid gap-1" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
           {steps.map((s, i) => (
-            <li key={s} className={cn("h-1 flex-1 rounded-full", i <= index ? "bg-primary" : "bg-muted")} />
+            <li key={s} className="flex flex-col gap-1.5" aria-current={i === index ? "step" : undefined}>
+              <span aria-hidden className={cn("h-1 rounded-full", i <= index ? "bg-primary" : "bg-muted")} />
+              <span
+                className={cn(
+                  "hidden text-xs sm:block",
+                  i === index ? "font-medium text-foreground" : "text-muted-foreground",
+                )}
+              >
+                {stepTitles[s]}
+              </span>
+            </li>
           ))}
         </ol>
+        <p className="text-xs text-muted-foreground">
+          Dotazy k vyplnění: {lawyerName},{" "}
+          <a href={`mailto:${lawyerEmail}`} className="whitespace-nowrap text-accent underline underline-offset-4">
+            {lawyerEmail}
+          </a>
+        </p>
       </div>
 
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-6">
@@ -251,7 +329,17 @@ export function PartyForm({ token, side, lawyerName, propertyType, property, ter
           {step === "person" && <PersonStep {...fieldProps} />}
           {step === "spouse" && <SpouseStep {...fieldProps} side={side} property={property} />}
           {step === "role" && <RoleStep {...fieldProps} side={side} terms={terms} />}
-          {step === "summary" && <SummaryStep {...fieldProps} side={side} goTo={goTo} steps={steps} />}
+          {step === "summary" && (
+            <SummaryStep
+              {...fieldProps}
+              side={side}
+              goTo={goTo}
+              steps={steps}
+              propertyType={propertyType}
+              property={property}
+              terms={terms}
+            />
+          )}
         </Card>
 
         {submitError && (
@@ -324,7 +412,7 @@ function SaveStatus({ state, onRetry }: { state: SaveState; onRetry?: () => void
       {state === "saved" && "Uloženo"}
       {state === "error" && (
         <span className="flex items-center gap-2 text-destructive">
-          Uložení se nepovedlo.
+          Uložení se nezdařilo — zkontrolujte připojení. Zkusíme to znovu.
           <Button type="button" variant="outline" size="sm" onClick={onRetry}>
             Zkusit znovu
           </Button>
@@ -664,11 +752,17 @@ function SummaryStep({
   side,
   goTo,
   steps,
+  propertyType,
+  property,
+  terms,
   ...fields
 }: FieldProps & {
   side: PartySide;
   goTo: (step: StepId) => void;
   steps: StepId[];
+  propertyType: PropertyType;
+  property: Property;
+  terms: Terms;
 }) {
   const v = fields.values;
   const yesNo = (value: string | undefined) => (value === "yes" ? "Ano" : "Ne");
@@ -685,7 +779,14 @@ function SummaryStep({
       </p>
 
       <SummarySection title={stepTitles.intro} onEdit={() => goTo("intro")}>
-        <Item label="Údaje zadané advokátem">{v.confirmation === "ok" ? "Souhlasí" : "Něco nesouhlasí"}</Item>
+        <Item label="Nemovitost">
+          {propertyTypeLabels[propertyType]}, {property.address.text}
+        </Item>
+        <Item label="Kupní cena">{formatMoney(terms.price.amount, terms.price.currency)}</Item>
+        {terms.deposit && <Item label="Záloha">{formatMoney(terms.deposit.amount, terms.price.currency)}</Item>}
+        <Item label="Lhůta pro úhradu">{formatIsoDate(terms.paymentDeadline)}</Item>
+        <Item label="Úschova">{terms.escrowType}</Item>
+        <Item label="Vaše potvrzení">{v.confirmation === "ok" ? "Údaje souhlasí" : "Něco nesouhlasí"}</Item>
         {v.confirmation === "discrepancy" && <Item label="Co nesouhlasí">{v.discrepancyNote}</Item>}
       </SummarySection>
 
@@ -732,7 +833,7 @@ function SummaryStep({
       <SummarySection title={stepTitles.role} onEdit={() => goTo("role")}>
         {side === "seller" ? (
           <>
-            <Item label="Účet pro výplatu">{v.bankAccount}</Item>
+            <Item label="Účet pro výplatu">{formatAccount(v.bankAccount ?? "")}</Item>
             <Item label="Zástavní právo">{yesNo(v.defectMortgage)}</Item>
             <Item label="Věcné břemeno">{yesNo(v.defectEasement)}</Item>
             <Item label="Exekuce">{yesNo(v.defectExecution)}</Item>
@@ -744,7 +845,7 @@ function SummaryStep({
         ) : (
           <>
             <Item label="Financování">{financing[v.financing ?? ""]}</Item>
-            <Item label="Účet pro vrácení">{v.bankAccount}</Item>
+            <Item label="Účet pro vrácení">{formatAccount(v.bankAccount ?? "")}</Item>
             <Item label="Složení do úschovy">{formatIsoDate(v.depositDate ?? "")}</Item>
           </>
         )}

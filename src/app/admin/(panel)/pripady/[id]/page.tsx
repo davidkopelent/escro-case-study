@@ -14,6 +14,7 @@ import {
   caseStatusBadge,
   caseStatusLabels,
   formatDate,
+  formatAccount,
   formatDateTime,
   formatIsoDate,
   formatMoney,
@@ -479,11 +480,6 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 function formatPhone(phone: string): string {
   const match = /^(\+420)?(\d{3})(\d{3})(\d{3})$/.exec(phone);
   return match ? [match[1], match[2], match[3], match[4]].filter(Boolean).join(" ") : phone;
-}
-
-/** IBAN in groups of four for reading; Czech account numbers as entered. */
-function formatAccount(account: string): string {
-  return /^[A-Z]{2}\d{2}/.test(account) ? account.replace(/(.{4})/g, "$1 ").trim() : account;
 }
 
 function Item({ label, children }: { label: string; children: React.ReactNode }) {

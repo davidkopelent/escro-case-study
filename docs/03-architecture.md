@@ -19,7 +19,7 @@ Admin (login) ──┘        │
 ## Datový model
 - `users`: `id`, `email`, `password_hash`, `name`, `role` (`lawyer` | `escro_admin`)
 - `cases`: `id`, `lawyer_id`, `status` (`created` | `waiting_parties` | `filled` | `reviewed` | `cancelled`), `property_type` (`flat` | `house`), `property` JSONB (označení nemovitosti, adresa vč. kódu RÚIAN a příznaku ověření, vlastnictví `sole` | `community_property` | `co_ownership`), `terms` JSONB (kupní cena a měna, záloha, lhůta pro úhradu jako datum, způsob úhrady, typ úschovy), `created_at`, `updated_at`
-- `parties`: `id`, `case_id`, `side` (`seller` | `buyer`), `email`, `token_hash`, `token_expires_at`, `submitted_at`, `data` JSONB (odeslané údaje vč. vnořeného `spouse`, tvar `PartyData` v `src/lib/validation/party.ts`), `draft` JSONB (rozpracované hodnoty formuláře, po odeslání `null`; při otevření formuláře k opravě se do něj vrátí odeslané hodnoty)
+- `parties`: `id`, `case_id`, `side` (`seller` | `buyer`), `email`, `token_hash`, `token_expires_at`, `token_revoked_at` (čas zrušení linku advokátem; hash zůstává, aby strana viděla „zrušený“ místo „neplatný“), `submitted_at`, `data` JSONB (odeslané údaje vč. vnořeného `spouse`, tvar `PartyData` v `src/lib/validation/party.ts`), `draft` JSONB (rozpracované hodnoty formuláře, po odeslání `null`; při otevření formuláře k opravě se do něj vrátí odeslané hodnoty)
 - `audit_log`: `id`, `case_id`, `user_id`, `action`, `detail` JSONB, `created_at`
 - `sessions`: `id`, `user_id`, `token_hash`, `expires_at`, `created_at` — přihlášení do adminu (v cookie náhodný token, v DB jen SHA-256 hash)
 

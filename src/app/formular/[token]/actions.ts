@@ -13,7 +13,7 @@ export async function saveDraft(token: unknown, values: unknown): Promise<{ stat
 
 export type SubmitState =
   | { status: "submitted" | "duplicate"; submittedAt: string }
-  | { status: "invalid" | "expired" }
+  | { status: "invalid" | "expired" | "revoked" }
   | { status: "error"; errors: FieldErrors; step: StepId };
 
 export async function submitForm(token: unknown, values: unknown): Promise<SubmitState> {

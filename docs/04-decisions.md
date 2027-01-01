@@ -221,3 +221,15 @@ Login nemá omezení počtu pokusů ani CSRF token navíc (Server Actions kontro
 - Přechod Založeno → Čeká na strany při prvním odkazu se nově zapisuje do audit logu (dřív se stav měnil bez záznamu).
 **Proč:** Advokát na detail chodí zjistit stav a další krok; stejně velké karty dávaly všemu stejnou váhu. Jedna akce na kartu a jedna primární akce na stránku odpovídají pravidlům v AGENTS.md.
 **Alternativa:** Ponechat u platného odkazu dvě tlačítka (nový odkaz + zrušit) — víc možností, ale karta přestává být kompaktní a akce se překrývají.
+
+## Chybové stavy: zrušený odkaz, opakované ukládání, skeletony
+**Rozhodnutí:**
+- Zrušení linku nově nemaže hash, ale nastaví `token_revoked_at` a smaže expiraci. Strana tak uvidí „Odkaz byl zrušen“ s kontaktem na advokáta místo obecného „Odkaz není platný“. Bez expirace link nic nepřečte ani nezapíše. Nový link hash přepíše a příznak smaže; starší nahrazený link je dál „neplatný“ (jeho hash už neznáme). Zrušený případ se straně ukáže stejně jako zrušený link.
+- U zrušeného a expirovaného linku ukazujeme jméno a e-mail advokáta (z případu, ke kterému link patřil). U neplatného linku případ neznáme, proto jen obecný pokyn.
+- Selhané průběžné ukládání se opakuje samo (3 s, pak dvojnásobek až do 30 s, a hned při události `online`); ruční „Zkusit znovu“ zůstává. Hodnoty drží stránka v paměti a při pokusu o zavření upozorní. Do `localStorage` je záměrně neukládáme: jde o osobní údaje a formulář se může vyplňovat na sdíleném počítači.
+- Dvojklik na odeslání formuláře i založení případu blokuje synchronní příznak (ref) ještě před překreslením deaktivovaného tlačítka. Odeslání formuláře je navíc idempotentní na serveru (druhé odeslání vrátí potvrzení prvního).
+- Selhání serveru při založení případu nebo přihlášení se zachytí a formulář zůstane vyplněný s hláškou; nespadne do chybové stránky.
+- Načítání řeší `loading.tsx` se skeletonem ve tvaru obrazovky (seznam, detail, průvodce, formulář strany). Komponenta `components/ui/skeleton.tsx` je standardní shadcn/ui, bez nové závislosti.
+- Vlastní `not-found.tsx` a `error.tsx` v kořeni i v adminu (v adminu zůstává hlavička) a `global-error.tsx` pro chybu kořenového layoutu. Technické detaily zůstávají v logu serveru.
+**Proč:** Spec 09 požaduje rozlišitelné stavy linku s dalším krokem a žádnou ztrátu dat při výpadku sítě. Straně, která dostala zrušený link, nepomůže rada „zkontrolujte, že jste ho zkopírovali celý“.
+**Alternativa:** Samostatná tabulka zrušených hashů — stejný výsledek, víc kódu; nebo ukládat rozpracovaný formulář do `localStorage` — přežije zavření prohlížeče, ale nechává osobní údaje v zařízení.

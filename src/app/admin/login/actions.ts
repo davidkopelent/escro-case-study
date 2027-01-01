@@ -29,13 +29,18 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     return { error: "Vyplňte e-mail i heslo.", email };
   }
 
-  const [user] = await db.select().from(users).where(eq(users.email, parsed.data.email)).limit(1);
-  const passwordOk = await bcrypt.compare(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
-  if (!user || !passwordOk) {
-    return { error: INVALID_CREDENTIALS, email };
+  try {
+    const [user] = await db.select().from(users).where(eq(users.email, parsed.data.email)).limit(1);
+    const passwordOk = await bcrypt.compare(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
+    if (!user || !passwordOk) {
+      return { error: INVALID_CREDENTIALS, email };
+    }
+    await createSession(user.id);
+  } catch {
+    // Database unreachable: keep the form with a message instead of replacing it with the error page.
+    return { error: "Přihlášení se teď nepovedlo kvůli chybě na naší straně. Zkuste to prosím za chvíli.", email };
   }
-
-  await createSession(user.id);
+  // Outside the try: redirect() works by throwing.
   redirect("/admin/pripady");
 }
 

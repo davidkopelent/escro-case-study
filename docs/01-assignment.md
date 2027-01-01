@@ -2,8 +2,8 @@
 
 Autor: David Kopelent
 Datum: 30.12.2026
-Demo: [URL nasazené aplikace]
-Demo přístupy: advokát [e-mail / heslo], Escro admin [e-mail / heslo]
+Demo: https://escro-case-study.vercel.app (administrace na `/admin`)
+Demo přístupy: advokát `advokat@example.com` / `escro-demo`, Escro admin `admin@example.com` / `escro-demo` (druhý advokát `advokat2@example.com` / `escro-demo`)
 
 ## 1. Kontext
 
@@ -25,7 +25,7 @@ Escro je aplikace pro advokáty ke správě advokátní úschovy v realitních t
 
 | Předpoklad | Proč | Kdyby neplatil |
 | --- | --- | --- |
-| Dva admin přístupy: advokát a Escro admin, jako role v jednom adminu | [pochopil jsem z callu] | Stačí jedna role, je to konfigurace |
+| Dva admin přístupy: advokát a Escro admin, jako role v jednom adminu | Tak jsem to pochopil z úvodního callu | Stačí jedna role, je to konfigurace |
 | Předmět smlouvy je nemovitost | Escro řeší realitní transakce | Pole nemovitosti by se nahradila jiným předmětem |
 | Strany nemají účty, přístup přes link s tokenem a expirací | Menší tření, jednorázový úkol | Účty + ověření identity |
 | RÚIAN slouží k ověření adres, ne vlastnictví | Vlastnictví je v katastru; veřejná data RÚIAN jsou informativní | Napojení na katastr / ISKN |
@@ -95,8 +95,8 @@ Adresy (trvalého pobytu, sídla i nemovitosti) se ověřují přes veřejnou sl
 
 ## 8. Jak jsem ověřil, že to funguje
 
-- Nasazené demo: [URL], demo účty výše.
-- Otestováno: [šťastná cesta obou stran, neplatný/expirovaný link, adresa nenalezena v RÚIAN, duplicitní odeslání, advokát nevidí cizí případy, Escro admin nemůže měnit obsah].
+- Nasazené demo: https://escro-case-study.vercel.app, demo účty výše.
+- Otestováno na nasazené verzi podle 32 E2E scénářů v [05 — Testing](05-testing.md): šťastná cesta obou stran, neplatný, zrušený a expirovaný odkaz, adresa nenalezená v RÚIAN i výpadek RÚIAN, duplicitní odeslání a dvojklik, selhání sítě při ukládání a odeslání, advokát nevidí cizí případy, Escro admin nemůže měnit obsah. Výsledky jsou zapsané tamtéž.
 
 ## 9. Otevřené otázky
 

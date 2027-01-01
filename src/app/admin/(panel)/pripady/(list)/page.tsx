@@ -18,6 +18,16 @@ function parseStatus(value: string | string[] | undefined): CaseStatus | undefin
   return caseStatus.enumValues.find((s) => s === value);
 }
 
+/** What happens next when a status filter is empty, so the empty list still tells the lawyer where cases come from. */
+const emptyFilterHints: Record<CaseStatus, string> = {
+  created: "Nově založený případ tu zůstane, dokud stranám nevygenerujete odkazy.",
+  waiting_parties:
+    "Případ se sem dostane, jakmile stranám vygenerujete odkazy, a zůstane tu, dokud obě údaje neodešlou.",
+  filled: "Případ se sem dostane, až obě strany odešlou údaje. Pak ho zkontrolujete v detailu.",
+  reviewed: "Sem patří případy, které advokát po kontrole údajů označil jako zkontrolované.",
+  cancelled: "Zrušené případy se zobrazí tady.",
+};
+
 export default async function CasesPage({ searchParams }: PageProps<"/admin/pripady">) {
   const user = await requireUser();
   const status = parseStatus((await searchParams).stav);
@@ -52,9 +62,15 @@ export default async function CasesPage({ searchParams }: PageProps<"/admin/prip
           {status ? (
             <>
               <p className="font-medium">Žádný případ ve stavu „{caseStatusLabels[status]}“.</p>
-              <Link href="/admin/pripady" className="text-sm text-accent underline underline-offset-4">
-                Zobrazit všechny případy
-              </Link>
+              <p className="mt-1 text-sm text-muted-foreground">{emptyFilterHints[status]}</p>
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
+                <Link href="/admin/pripady" className={buttonVariants({ variant: "outline" })}>
+                  Zobrazit všechny případy
+                </Link>
+                <Link href="/admin/jak-to-funguje" className="text-sm text-accent underline underline-offset-4">
+                  Jak to funguje?
+                </Link>
+              </div>
             </>
           ) : (
             <>

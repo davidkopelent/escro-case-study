@@ -1,6 +1,7 @@
 // Case data access. Every read and write goes through these functions so the role rules
 // live in one place: `lawyer` sees only own cases, `escro_admin` sees all.
 import { and, count, desc, eq, gt, isNull, sql, type SQL } from "drizzle-orm";
+import { cache } from "react";
 import { z } from "zod";
 import { db } from "@/db";
 import {
@@ -58,8 +59,11 @@ export async function countCasesByStatus(user: SessionUser): Promise<Record<Case
   return counts;
 }
 
-/** Returns null both for a missing case and for another lawyer's case, so callers answer 404 either way. */
-export async function getCaseForUser(user: SessionUser, caseId: string) {
+/**
+ * Returns null both for a missing case and for another lawyer's case, so callers answer 404 either way.
+ * Deduplicated per request: the detail's layout checks access and the page reads the same case.
+ */
+export const getCaseForUser = cache(async function getCaseForUser(user: SessionUser, caseId: string) {
   if (!z.uuid().safeParse(caseId).success) return null;
 
   const found = await db.query.cases.findFirst({
@@ -74,7 +78,7 @@ export async function getCaseForUser(user: SessionUser, caseId: string) {
     },
   });
   return found ?? null;
-}
+});
 
 export async function listLawyers() {
   return db
@@ -98,7 +102,7 @@ export async function issuePartyLink(tx: Tx, caseId: string, side: PartySide, us
   const expiresAt = new Date(Date.now() + PARTY_LINK_TTL_MS);
   await tx
     .update(parties)
-    .set({ tokenHash: hashToken(token), tokenExpiresAt: expiresAt })
+    .set({ tokenHash: hashToken(token), tokenExpiresAt: expiresAt, tokenRevokedAt: null })
     .where(and(eq(parties.caseId, caseId), eq(parties.side, side)));
   await tx.insert(auditLog).values({
     caseId,
@@ -112,14 +116,16 @@ export async function issuePartyLink(tx: Tx, caseId: string, side: PartySide, us
 export async function revokePartyLink(tx: Tx, caseId: string, side: PartySide, userId: string) {
   await tx
     .update(parties)
-    .set({ tokenHash: null, tokenExpiresAt: null })
+    // The hash stays so the old link shows "revoked"; without an expiry it can no longer read or write anything.
+    .set({ tokenExpiresAt: null, tokenRevokedAt: sql`now()` })
     .where(and(eq(parties.caseId, caseId), eq(parties.side, side)));
   await tx.insert(auditLog).values({ caseId, userId, action: "party.link_revoked", detail: { side } });
 }
 
 export type PartyLink =
   | { state: "invalid" }
-  | { state: "expired" }
+  | { state: "revoked"; lawyerName: string; lawyerEmail: string }
+  | { state: "expired"; lawyerName: string; lawyerEmail: string }
   | { state: "submitted"; side: PartySide; lawyerName: string; submittedAt: Date }
   | {
       state: "active";
@@ -133,11 +139,12 @@ export type PartyLink =
       property: Property;
       terms: Terms;
       lawyerName: string;
+      lawyerEmail: string;
     };
 
 /**
- * Resolves a party link token. Unknown and revoked tokens (revocation clears the hash) and cancelled cases
- * are "invalid"; a submitted form stays reachable so the party sees the confirmation instead of the form.
+ * Resolves a party link token. Unknown or replaced tokens are "invalid"; revoked links and cancelled cases
+ * are "revoked"; a submitted form stays reachable so the party sees the confirmation instead of the form.
  * Only the party's own row is read, never the other side's.
  */
 export async function resolvePartyLink(token: string): Promise<PartyLink> {
@@ -157,7 +164,9 @@ export async function resolvePartyLink(token: string): Promise<PartyLink> {
       propertyType: cases.propertyType,
       property: cases.property,
       terms: cases.terms,
+      revoked: sql<boolean>`${parties.tokenRevokedAt} is not null`,
       lawyerName: users.name,
+      lawyerEmail: users.email,
     })
     .from(parties)
     .innerJoin(cases, eq(parties.caseId, cases.id))
@@ -165,11 +174,14 @@ export async function resolvePartyLink(token: string): Promise<PartyLink> {
     .where(eq(parties.tokenHash, hashToken(token)))
     .limit(1);
 
-  if (!row || row.status === "cancelled") return { state: "invalid" };
+  if (!row) return { state: "invalid" };
+  const lawyer = { lawyerName: row.lawyerName, lawyerEmail: row.lawyerEmail };
+  // A cancelled case stops all its links, which for the party is the same as the lawyer revoking them.
+  if (row.revoked || row.status === "cancelled") return { state: "revoked", ...lawyer };
   if (row.submittedAt) {
     return { state: "submitted", side: row.side, lawyerName: row.lawyerName, submittedAt: row.submittedAt };
   }
-  if (!row.active) return { state: "expired" };
+  if (!row.active) return { state: "expired", ...lawyer };
   return {
     state: "active",
     partyId: row.partyId,
@@ -181,6 +193,7 @@ export async function resolvePartyLink(token: string): Promise<PartyLink> {
     property: row.property,
     terms: row.terms,
     lawyerName: row.lawyerName,
+    lawyerEmail: row.lawyerEmail,
   };
 }
 

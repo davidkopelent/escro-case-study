@@ -61,10 +61,23 @@ const stepOf = (field: string) => Math.max(0, STEPS.findIndex((s) => (s.fields a
 const selectClass =
   "h-11 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive";
 
+type WizardState = CreateCaseState | { status: "failed" };
+
 export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
   const requireLawyer = lawyers !== null;
   const schema = caseFormSchema({ requireLawyer });
-  const [state, formAction, pending] = useActionState<CreateCaseState, FormData>(createCase, { status: "idle" });
+  // A double click must not create two cases: the ref blocks a second submit before the button re-renders disabled.
+  const submitting = useRef(false);
+  const [state, formAction, pending] = useActionState<WizardState, FormData>(async (_prev, formData) => {
+    try {
+      return await createCase({ status: "idle" }, formData);
+    } catch {
+      // Network or server failure: stay on the summary with everything filled in.
+      return { status: "failed" };
+    } finally {
+      submitting.current = false;
+    }
+  }, { status: "idle" });
   const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -130,6 +143,8 @@ export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (step < LAST) return goNext();
+    if (submitting.current) return;
+    submitting.current = true;
     // Called manually instead of via the form action prop, so React does not reset the inputs.
     startTransition(() => formAction(new FormData(event.currentTarget)));
   }
@@ -331,6 +346,12 @@ export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
 
       {step === LAST && summary && (
         <Summary data={summary} lawyerName={lawyers?.find((l) => l.id === summary.lawyerId)?.name} onEdit={setStep} sameEmails={sameEmails} />
+      )}
+
+      {state.status === "failed" && step === LAST && (
+        <p role="alert" className="rounded-md bg-card p-3 text-sm text-destructive ring-1 ring-destructive/30">
+          Případ se nepodařilo založit. Zkontrolujte připojení k internetu a zkuste to znovu — vyplněné údaje zůstávají.
+        </p>
       )}
 
       <div className="flex flex-wrap items-center gap-3 border-t pt-6">

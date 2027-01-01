@@ -100,6 +100,9 @@ export const parties = pgTable("parties", {
   // SHA-256 of the access token; null until the lawyer generates a link.
   tokenHash: text("token_hash").unique(),
   tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
+  // Set when the lawyer revokes the link. The hash is kept, so the party sees "link revoked" instead of
+  // "invalid link"; a newly issued link replaces the hash and clears this.
+  tokenRevokedAt: timestamp("token_revoked_at", { withTimezone: true }),
   submittedAt: timestamp("submitted_at", { withTimezone: true }),
   // Submitted data; shape is `PartyData` in src/lib/validation/party.ts, incl. nested `spouse`. Empty until submitted.
   data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),

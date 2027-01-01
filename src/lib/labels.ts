@@ -92,3 +92,9 @@ export function bySide(a: { side: PartySide }, b: { side: PartySide }): number {
   const order: Record<PartySide, number> = { seller: 0, buyer: 1 };
   return order[a.side] - order[b.side];
 }
+
+/** IBAN in groups of four for reading (CZ65 0800 …); Czech account numbers as entered. */
+export function formatAccount(account: string): string {
+  const compact = account.replace(/\s+/g, "").toUpperCase();
+  return /^[A-Z]{2}\d{2}/.test(compact) ? compact.replace(/(.{4})/g, "$1 ").trim() : account.trim();
+}

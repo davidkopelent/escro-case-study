@@ -1,16 +1,16 @@
 # Escro case study
 
-Jednoduchá webová aplikace pro sběr údajů smluvních stran (kupujícího a prodávajícího) do kupní smlouvy v realitní transakci, s administračním prostředím pro advokáta a Escro admina a ověřením adres přes RÚIAN.
-
-Dokumentace je česky, protože produkt i zadání jsou české; kód a názvy souborů anglicky.
-
 ## Demo
 - URL: https://escro-case-study.vercel.app
 - Advokát: `advokat@example.com` / `escro-demo`
 - Druhý advokát: `advokat2@example.com` / `escro-demo` (na ukázku, že advokát nevidí cizí případy)
 - Escro admin: `admin@example.com` / `escro-demo`
 
-Administrace je na `/admin`. Každý advokát má v demu jeden případ, Escro admin vidí oba. Nový případ založíte v administraci; odkazy pro strany se zobrazí hned po založení ke zkopírování. Z bezpečnostních důvodů se ukazují jen jednou — když se ztratí, v detailu případu vygenerujete nový.
+Administrace je na `/admin`. Každý advokát má v demu jeden případ, Escro admin vidí oba. Nový případ založíte v administraci; odkazy pro strany se zobrazí hned po založení ke zkopírování. Z bezpečnostních důvodů se ukazují jen jednou — když se ztratí, v detailu případu ho zrušíte a vygenerujete nový.
+
+Jednoduchá webová aplikace pro sběr údajů smluvních stran (kupujícího a prodávajícího) do kupní smlouvy v realitní transakci, s administračním prostředím pro advokáta a Escro admina a ověřením adres přes RÚIAN.
+
+Dokumentace je česky, protože produkt i zadání jsou české; kód a názvy souborů anglicky.
 
 ## Dokumentace
 - [01 — Assignment](docs/01-assignment.md) — zadání, předpoklady, rozsah

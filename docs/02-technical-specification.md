@@ -14,7 +14,7 @@ Stav se odvozuje z vyplnění stran; na `zkontrolováno` ho ručně přepíná a
 
 ## Obrazovky
 - Admin: přihlášení, seznam případů (stav, strany, advokát, datum, filtr podle stavu), založení případu, detail případu, nápověda „Jak to funguje“ (`/admin/jak-to-funguje`: pět kroků flow a časté otázky, odkaz z hlavičky a z prázdného seznamu).
-- Strana: formulář (po krocích), potvrzení odeslání, chybová stránka neplatného nebo expirovaného linku.
+- Strana: formulář (po krocích), potvrzení odeslání, samostatné stránky pro neplatný, zrušený a expirovaný link.
 
 ## Formulář strany
 Podrobně `docs/specs/05-party-form.md`. Kroky: 1) úvod a potvrzení nemovitosti a podmínek (případně „Něco nesouhlasí“ s popisem), 2) kdo jste (FO / PO), 3) manžel/ka — SJM (u PO se přeskočí), 4) údaje podle role, 5) souhrn, souhlas se zpracováním a odeslání. Průběžné ukládání na server se stavem „Uloženo“, návrat přes stejný link pokračuje prvním nedokončeným krokem. Validace po opuštění pole, chybové hlášky česky a konkrétně u pole. U polí, kde nemusí být jasné proč, krátká nápověda „Proč to potřebujeme“. Povinná jsou všechna pole kromě označených „nepovinné“.
@@ -62,9 +62,14 @@ Oprávnění se vynucují na serveru. Rodné číslo se ve formuláři nesbírá
 Adresy se ověřují přes veřejnou službu ČÚZK GeocodeSOE suggest nad adresními místy, volanou přes backend proxy s cache a timeoutem. Autocomplete od 3 znaků, debounce 300 ms. Ukládá se kód adresního místa (`magicKey`), snapshot textu adresy a čas ověření. Když RÚIAN adresu nenajde nebo služba neodpovídá, formulář povolí ruční zadání a adresa se v administraci označí jako neověřená. Veřejná data RÚIAN mají informativní charakter, adresu nakonec kontroluje advokát.
 
 ## Chybové stavy
-- Neplatný nebo expirovaný link: srozumitelná stránka s pokynem kontaktovat advokáta, žádná data případu se nezobrazí.
+- Neplatný, zrušený a expirovaný link (`docs/specs/09-error-states-and-final-polish.md`): tři rozlišitelné stránky s dalším krokem; u zrušeného a expirovaného i jméno a e-mail advokáta. Žádná data případu se nezobrazí. Zrušený případ se straně ukáže jako zrušený odkaz.
 - Duplicitní odeslání formuláře: druhé odeslání se odmítne, strana vidí potvrzení prvního.
 - Odeslaný formulář nelze přes link znovu upravit; úpravy dělá advokát v administraci (audit log).
 - RÚIAN bez výsledku nebo výpadek: ruční zadání adresy s příznakem neověřeno.
 - Přístup advokáta k cizímu případu: 404, jako by případ neexistoval.
 - Zrušený případ: linky přestanou fungovat.
+- Neexistující stránka (404) a chyba serveru (500): vlastní české stránky ve stylu aplikace s dalším krokem; v adminu s hlavičkou administrace. Bez technických detailů.
+- Vypršelé přihlášení: přesměrování na přihlášení se zprávou „Vaše přihlášení vypršelo“ (i při akci na stránce).
+- Selhání průběžného ukládání: indikátor „Uložení se nezdařilo — zkontrolujte připojení“, automatické opakování (3 s, pak delší intervaly do 30 s, hned po obnovení připojení); hodnoty zůstávají ve stránce.
+- Selhání odeslání nebo založení případu: uživatel zůstane na souhrnu s vyplněnými daty a hláškou; dvojklik neodešle dvakrát.
+- Načítání seznamu, detailu a formuláře: skeleton ve tvaru obrazovky.

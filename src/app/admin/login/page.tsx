@@ -9,7 +9,9 @@ export const metadata: Metadata = { title: "Přihlášení — Escro" };
 
 export default async function AdminLoginPage({ searchParams }: PageProps<"/admin/login">) {
   if (await getCurrentUser()) redirect("/admin/pripady");
-  const loggedOut = (await searchParams).odhlaseno === "1";
+  const params = await searchParams;
+  const loggedOut = params.odhlaseno === "1";
+  const expired = params.vyprselo === "1";
 
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-4 py-16">
@@ -23,6 +25,11 @@ export default async function AdminLoginPage({ searchParams }: PageProps<"/admin
       {loggedOut && (
         <p role="status" className="rounded-md bg-secondary p-3 text-sm">
           Byli jste odhlášeni.
+        </p>
+      )}
+      {expired && (
+        <p role="status" className="rounded-md bg-warning p-3 text-sm text-warning-foreground">
+          Vaše přihlášení vypršelo. Přihlaste se prosím znovu.
         </p>
       )}
       <Card className="p-6">

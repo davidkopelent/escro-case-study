@@ -54,6 +54,10 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
 /** Use at the top of every admin page and Server Action. */
 export async function requireUser(): Promise<SessionUser> {
   const user = await getCurrentUser();
-  if (!user) redirect("/admin/login");
+  if (!user) {
+    // A cookie without a valid session means it expired (or was logged out elsewhere): say so on the login page.
+    const hadSession = (await cookies()).has(SESSION_COOKIE);
+    redirect(hadSession ? "/admin/login?vyprselo=1" : "/admin/login");
+  }
   return user;
 }

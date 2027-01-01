@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Brand } from "@/components/brand";
 import { resolvePartyLink } from "@/lib/cases";
 import { PartyForm } from "./party-form";
-import { ExpiredScreen, InvalidScreen, SubmittedScreen } from "./screens";
+import { ExpiredScreen, InvalidScreen, RevokedScreen, SubmittedScreen } from "./screens";
 
 export const metadata: Metadata = {
   title: "Údaje pro kupní smlouvu — Escro",
@@ -20,6 +20,7 @@ export default async function PartyFormPage({ params }: PageProps<"/formular/[to
           token={token}
           side={link.side}
           lawyerName={link.lawyerName}
+          lawyerEmail={link.lawyerEmail}
           propertyType={link.propertyType}
           property={link.property}
           terms={link.terms}
@@ -32,7 +33,8 @@ export default async function PartyFormPage({ params }: PageProps<"/formular/[to
           {link.state === "submitted" && (
             <SubmittedScreen lawyerName={link.lawyerName} submittedAt={link.submittedAt} />
           )}
-          {link.state === "expired" && <ExpiredScreen />}
+          {link.state === "expired" && <ExpiredScreen lawyerName={link.lawyerName} lawyerEmail={link.lawyerEmail} />}
+          {link.state === "revoked" && <RevokedScreen lawyerName={link.lawyerName} lawyerEmail={link.lawyerEmail} />}
           {link.state === "invalid" && <InvalidScreen />}
         </>
       )}

@@ -34,13 +34,41 @@ export function SubmittedScreen({ lawyerName, submittedAt }: { lawyerName: strin
   );
 }
 
-export function ExpiredScreen() {
+type Lawyer = { lawyerName: string; lawyerEmail: string };
+
+/** Who to contact, with the e-mail as a link, so every dead end has a next step. */
+function LawyerContact({ lawyerName, lawyerEmail }: Lawyer) {
+  return (
+    <p className="text-sm">
+      Obraťte se na advokáta, který vám odkaz poslal: {lawyerName},{" "}
+      <a href={`mailto:${lawyerEmail}`} className="whitespace-nowrap text-accent underline underline-offset-4">
+        {lawyerEmail}
+      </a>
+      .
+    </p>
+  );
+}
+
+export function ExpiredScreen(lawyer: Lawyer) {
   return (
     <Screen title="Platnost odkazu vypršela">
-      <p className="text-sm">Odkaz platí 14 dní. Požádejte advokáta, který vám ho poslal, o nový odkaz.</p>
+      <p className="text-sm">Odkaz pro vyplnění údajů platí 14 dní a tento už neplatí.</p>
+      <LawyerContact {...lawyer} />
       <p className="text-sm text-muted-foreground">
-        Údaje, které jste už vyplnili, zůstanou uložené a po otevření nového odkazu budete pokračovat tam, kde jste
-        skončili.
+        Požádejte o nový odkaz. Údaje, které jste už vyplnili, zůstávají uložené a po otevření nového odkazu budete
+        pokračovat tam, kde jste skončili.
+      </p>
+    </Screen>
+  );
+}
+
+export function RevokedScreen(lawyer: Lawyer) {
+  return (
+    <Screen title="Odkaz byl zrušen">
+      <p className="text-sm">Advokát tento odkaz zrušil, proto přes něj formulář už otevřít nejde.</p>
+      <LawyerContact {...lawyer} />
+      <p className="text-sm text-muted-foreground">
+        Pokud máte údaje ještě vyplnit, advokát vám pošle nový odkaz. Co jste už vyplnili, zůstává uložené.
       </p>
     </Screen>
   );
@@ -50,10 +78,12 @@ export function InvalidScreen() {
   return (
     <Screen title="Odkaz není platný">
       <p className="text-sm">
-        Odkaz je neplatný, nebo ho advokát zrušil. Zkontrolujte, zda jste odkaz zkopírovali celý.
+        Takový odkaz neznáme. Nejčastěji se při kopírování ztratí jeho část — zkontrolujte, že jste otevřeli celý odkaz
+        z e-mailu nebo zprávy.
       </p>
-      <p className="text-sm text-muted-foreground">
-        Pokud to nepomůže, požádejte advokáta, který vám odkaz poslal, o nový.
+      <p className="text-sm">
+        Pokud to nepomůže, obraťte se na advokáta, který vám odkaz poslal. Mohl vám mezitím poslat novější odkaz, který
+        ten starší nahradil.
       </p>
     </Screen>
   );
