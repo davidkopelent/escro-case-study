@@ -145,11 +145,63 @@ export function CaseList({
               </Button>
             </Card>
           ) : (
-            <CaseTable items={shown} showLawyer={showLawyer} />
+            <>
+              {/* Below 640 px a card per case (a table with two columns does not fit); from sm up the table. */}
+              <CaseCards items={shown} showLawyer={showLawyer} />
+              <div className="hidden sm:block">
+                <CaseTable items={shown} showLawyer={showLawyer} />
+              </div>
+            </>
           )}
         </>
       )}
     </>
+  );
+}
+
+/** Keeps the postcode (120 00) in one piece, so a narrow card never breaks it across lines. */
+const keepPostcode = (address: string) => address.replace(/\b(\d{3}) (\d{2})\b/g, "$1\u00a0$2");
+
+function CaseCards({ items, showLawyer }: { items: CaseListItem[]; showLawyer: boolean }) {
+  return (
+    <ul className="flex flex-col gap-2 sm:hidden">
+      {items.map((c) => (
+        <li key={c.id}>
+          {/* The whole card is clickable: the address link stretches over it (after:absolute). */}
+          <Card className="relative gap-2 p-4 has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="text-sm font-medium">
+                <Link
+                  href={`/admin/pripady/${c.id}`}
+                  className="outline-none after:absolute after:inset-0 after:rounded-xl"
+                >
+                  {keepPostcode(c.address)}
+                </Link>
+              </h2>
+              <Badge variant={caseStatusBadge[c.status]} className="shrink-0">
+                {caseStatusLabels[c.status]}
+              </Badge>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              <span className="whitespace-nowrap">{c.propertyType}</span> ·{" "}
+              <span className="whitespace-nowrap">{c.price}</span> ·{" "}
+              <span className="whitespace-nowrap">{c.createdAt}</span>
+              {showLawyer && (
+                <>
+                  {" "}
+                  · <span className="whitespace-nowrap">{c.lawyerName}</span>
+                </>
+              )}
+            </p>
+            {/* One row from 360 px; on the narrowest phones the buyer wraps instead of being cut off. */}
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+              {c.seller && <PartyMobile label="Prodávající" state={c.seller} />}
+              {c.buyer && <PartyMobile label="Kupující" state={c.buyer} />}
+            </div>
+          </Card>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -160,6 +212,7 @@ function CaseTable({ items, showLawyer }: { items: CaseListItem[]; showLawyer: b
         <TableHeader>
           <TableRow>
             <TableHead>Nemovitost</TableHead>
+            <TableHead className="hidden md:table-cell">Typ</TableHead>
             <TableHead>Stav</TableHead>
             <TableHead className="hidden md:table-cell">Prodávající</TableHead>
             <TableHead className="hidden md:table-cell">Kupující</TableHead>
@@ -179,20 +232,17 @@ function CaseTable({ items, showLawyer }: { items: CaseListItem[]; showLawyer: b
                 >
                   {c.address}
                 </Link>
-                <div className="text-xs text-muted-foreground">
-                  {c.propertyType}
-                  {/* On small screens the other columns are hidden, so show their values here. */}
-                  <span className="md:hidden">
-                    {" "}
-                    · {c.price}
-                    {showLawyer && ` · ${c.lawyerName}`} · {c.createdAt}
-                  </span>
+                {/* On small screens the other columns are hidden, so show their values here. */}
+                <div className="text-xs text-muted-foreground md:hidden">
+                  {c.propertyType} · {c.price}
+                  {showLawyer && ` · ${c.lawyerName}`} · {c.createdAt}
                 </div>
                 <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs md:hidden">
                   {c.seller && <PartyMobile label="Prodávající" state={c.seller} />}
                   {c.buyer && <PartyMobile label="Kupující" state={c.buyer} />}
                 </div>
               </TableCell>
+              <TableCell className="hidden text-sm md:table-cell">{c.propertyType}</TableCell>
               <TableCell>
                 <Badge variant={caseStatusBadge[c.status]}>{caseStatusLabels[c.status]}</Badge>
               </TableCell>
@@ -234,7 +284,7 @@ function FilterLink({
 
 function PartyMobile({ label, state }: { label: string; state: PartyFillState }) {
   return (
-    <span className="flex items-center gap-1.5">
+    <span className="flex items-center gap-1">
       <span className="text-muted-foreground">{label}</span>
       <PartyStateBadge state={state} />
     </span>
