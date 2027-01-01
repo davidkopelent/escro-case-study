@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 // Same column and spacing as the form, so it does not jump when the link is resolved.
 export default function PartyFormLoading() {
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-4 py-6 sm:py-10">
+    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-4 pt-6 pb-16 sm:pt-10 sm:pb-20">
       <LoadingRegion label="Načítám formulář…">
         <div className="flex min-h-11 items-center">
           <Brand />

@@ -146,3 +146,18 @@
     @apply font-sans;
   }
 }
+/*
+ * iOS Safari gives date inputs an intrinsic minimum width (wider than a phone column, so the field pokes out of
+ * its card) and centres the value. Only on iOS (-webkit-touch-callout), so the desktop date picker stays as is.
+ */
+@supports (-webkit-touch-callout: none) {
+  input[type="date"] {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+    display: block;
+  }
+  input[type="date"]::-webkit-date-and-time-value {
+    text-align: left;
+  }
+}

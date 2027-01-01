@@ -73,19 +73,22 @@ export function formatMoney(amount: number, currency: Currency): string {
 export function formatIsoDate(value: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const [y, m, d] = value.split("-").map(Number);
-  return `${d}. ${m}. ${y}`;
+  return keepTogether(`${d}. ${m}. ${y}`);
 }
+
+/** Non-breaking spaces, so a date like 31. 12. 2026 never wraps across two lines (narrow phone columns). */
+const keepTogether = (text: string) => text.replace(/\s/g, "\u00a0");
 
 export function formatDate(date: Date): string {
-  return new Intl.DateTimeFormat("cs-CZ", { dateStyle: "medium", timeZone: "Europe/Prague" }).format(date);
+  return keepTogether(
+    new Intl.DateTimeFormat("cs-CZ", { dateStyle: "medium", timeZone: "Europe/Prague" }).format(date),
+  );
 }
 
+/** 31. 12. 2026 19:02: the date stays on one line, the time may move to the next one. */
 export function formatDateTime(date: Date): string {
-  return new Intl.DateTimeFormat("cs-CZ", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Europe/Prague",
-  }).format(date);
+  const time = new Intl.DateTimeFormat("cs-CZ", { timeStyle: "short", timeZone: "Europe/Prague" }).format(date);
+  return `${formatDate(date)} ${time}`;
 }
 
 /** Seller first, then buyer. */
