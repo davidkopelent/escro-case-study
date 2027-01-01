@@ -249,3 +249,13 @@ Login nemá omezení počtu pokusů ani CSRF token navíc (Server Actions kontro
 ## Seznam případů: rychlé hledání
 **Rozhodnutí:** Nad tabulkou případů je pole „Hledat případy“. Hledá v adrese nemovitosti, katastrálním území, obci, čísle parcely a jednotky a v e-mailech smluvních stran; Escro admin navíc ve jménu advokáta. Nerozlišuje velikost písmen ani diakritiku („vinohradska“ najde „Vinohradská“) a víc slov musí sedět všechna. Filtruje se v prohlížeči nad už načteným seznamem (ten respektuje role na serveru), dotaz se drží v URL (`?q=`), takže přežije návrat z detailu i přepnutí filtru stavu. Počty u filtrů stavu hledání nemění.
 **Proč:** Advokát i admin hledají případ nejčastěji podle adresy nebo podle strany, která se ozvala e-mailem. Seznam se načítá celý, takže filtrování na klientu je okamžité a nepotřebuje další dotaz do databáze. Při stovkách případů by se hledání přesunulo na server (SQL `ILIKE` + stránkování).
+
+## Editace založeného případu
+**Rozhodnutí:**
+- Advokát, kterému případ patří, může upravit nemovitost a podmínky na samostatné stránce `/admin/pripady/{id}/upravit`: dokud žádná strana neodeslala údaje, nebo když některá nahlásila nesrovnalost. Zrušený případ upravit nejde. Escro admin editaci nevidí a server ji odmítne (stejná kontrola v akci `updateCase`, stránka i tlačítko jen zrcadlí).
+- Pole i validace jsou společné s průvodcem (sdílené komponenty `case-fields.tsx` a schéma `caseEditSchema`). Typ nemovitosti a e-maily stran se nemění. Nezměněná adresa si ponechá ověření z RÚIAN, nová se ověří znovu.
+- Když už některá strana údaje odeslala, stránka to řekne (včetně textu nahlášené nesrovnalosti) a uložení potvrzuje dialog. Pokud strana odeslala až mezi načtením stránky a uložením, server si potvrzení vyžádá dodatečně.
+- Historie změn ukládá u každé úpravy seznam změněných polí s původní a novou hodnotou („Kupní cena: 7 500 000 Kč → 7 800 000 Kč“) a které strany už měly údaje odeslané. Uložení bez změny se nezapisuje.
+- Úprava zkontrolovaného případu (jde jen při nahlášené nesrovnalosti) ho vrátí do stavu „Vyplněno oběma stranami“, protože kontrola se týkala původních údajů; změna stavu se zapíše do historie.
+- Odeslané údaje stran se úpravou neotevírají; pokud má strana nové údaje potvrdit, advokát jí vygeneruje nový odkaz (stávající chování).
+**Proč:** Překlep v ceně nebo parcele by jinak znamenal zrušit případ a založit nový. Po odeslání stran se údaje mění jen jako oprava nahlášené nesrovnalosti, aby se potvrzené údaje neměnily potichu.

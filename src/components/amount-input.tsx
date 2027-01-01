@@ -16,10 +16,14 @@ const countDigits = (value: string) => value.replace(/[^\d,]/g, "").length;
 type Props = Omit<React.ComponentProps<typeof Input>, "value" | "defaultValue" | "onChange" | "type"> & {
   /** Currency shown inside the field, e.g. "Kč". */
   suffix: string;
+  /** Initial amount when editing, e.g. 7500000 → "7 500 000". */
+  defaultAmount?: number;
 };
 
-export function AmountInput({ suffix, ...props }: Props) {
-  const [value, setValue] = useState("");
+export function AmountInput({ suffix, defaultAmount, ...props }: Props) {
+  const [value, setValue] = useState(() =>
+    defaultAmount === undefined ? "" : formatAmountInput(String(defaultAmount).replace(".", ",")),
+  );
   const ref = useRef<HTMLInputElement>(null);
   // Digits left of the caret, so the caret stays put when spaces are inserted.
   const caretDigits = useRef<number | null>(null);

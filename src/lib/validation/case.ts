@@ -55,7 +55,8 @@ const paymentDeadline = z
 // Literal list here instead of importing from the database schema, so the client bundle stays small.
 const ownershipValues = ["sole", "community_property", "co_ownership"] as const satisfies readonly Ownership[];
 
-const common = {
+/** Property and terms: what the lawyer enters and may later edit. */
+const editable = {
   address: text("Zadejte adresu nemovitosti."),
   // RÚIAN selection (empty when typed manually); re-checked on the server before saving.
   addressCode: z.string().trim().optional(),
@@ -77,6 +78,10 @@ const common = {
   paymentMethod: text("Zadejte způsob úhrady."),
   paymentDeadline,
   escrowType: text("Zadejte typ úschovy."),
+};
+
+const common = {
+  ...editable,
   sellerEmail: email("Zadejte e-mail prodávajícího."),
   buyerEmail: email("Zadejte e-mail kupujícího."),
 };
@@ -101,6 +106,20 @@ const houseFields = {
   relatedParcels: z.string().trim().optional(),
 };
 
+const depositBelowPrice: [
+  (data: { priceAmount: number; depositAmount?: number }) => boolean,
+  z.core.$ZodCustomParams & { path: PropertyKey[] },
+] = [
+  (data) => data.depositAmount === undefined || data.depositAmount < data.priceAmount,
+  {
+    path: ["depositAmount"],
+    message: "Záloha musí být nižší než kupní cena.",
+    // Run as soon as both amounts are valid, even while other wizard steps still have errors.
+    when: (payload) =>
+      payload.issues.every((issue) => !["priceAmount", "depositAmount"].includes(String(issue.path?.[0]))),
+  },
+];
+
 /**
  * @param requireLawyer true for Escro admin, who must assign the case to a lawyer.
  */
@@ -115,16 +134,24 @@ export function caseFormSchema({ requireLawyer }: { requireLawyer: boolean }) {
       [z.object({ ...flatFields, lawyerId }), z.object({ ...houseFields, lawyerId })],
       { error: "Vyberte typ nemovitosti." },
     )
-    .refine((data) => data.depositAmount === undefined || data.depositAmount < data.priceAmount, {
-      path: ["depositAmount"],
-      message: "Záloha musí být nižší než kupní cena.",
-      // Run as soon as both amounts are valid, even while other wizard steps still have errors.
-      when: (payload) =>
-        payload.issues.every((issue) => !["priceAmount", "depositAmount"].includes(String(issue.path?.[0]))),
-    });
+    .refine(...depositBelowPrice);
+}
+
+/**
+ * Editing an existing case: the same property and terms fields and rules as the wizard. The property type and
+ * the parties' e-mails are not editable, so they are not part of it (the type only picks the variant).
+ */
+export function caseEditSchema() {
+  const omitted = { sellerEmail: true, buyerEmail: true } as const;
+  return z
+    .discriminatedUnion("propertyType", [z.object(flatFields).omit(omitted), z.object(houseFields).omit(omitted)], {
+      error: "Vyberte typ nemovitosti.",
+    })
+    .refine(...depositBelowPrice);
 }
 
 export type CaseFormData = z.infer<ReturnType<typeof caseFormSchema>>;
+export type CaseEditData = z.infer<ReturnType<typeof caseEditSchema>>;
 export type FieldErrors = Partial<Record<string, string>>;
 
 export function formDataToObject(formData: FormData): Record<string, string> {
@@ -145,7 +172,7 @@ export function toFieldErrors(error: z.ZodError): FieldErrors {
   return errors;
 }
 
-export function toCaseRecord(data: CaseFormData): { property: Property; terms: Terms } {
+export function toCaseRecord(data: CaseEditData): { property: Property; terms: Terms } {
   const base = {
     // A RÚIAN code is only a claim from the browser; createCase re-checks it (verifyAddress) before saving.
     address: {

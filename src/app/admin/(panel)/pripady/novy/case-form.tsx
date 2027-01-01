@@ -4,8 +4,7 @@ import { CircleCheck, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
-import { AddressAutocomplete, type AddressInputValue } from "@/components/address-autocomplete";
-import { AmountInput } from "@/components/amount-input";
+import type { AddressInputValue } from "@/components/address-autocomplete";
 import { CopyLink } from "@/components/copy-link";
 import {
   AlertDialog,
@@ -22,7 +21,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Currency, PropertyType } from "@/db/schema";
 import {
-  currencySymbols,
   formatDateTime,
   formatIsoDate,
   formatMoney,
@@ -34,12 +32,12 @@ import { cn } from "@/lib/utils";
 import {
   caseFormSchema,
   formDataToObject,
-  todayInPrague,
   toFieldErrors,
   type CaseFormData,
   type FieldErrors,
 } from "@/lib/validation/case";
 import { createCase, type CreateCaseState, type IssuedLink } from "../actions";
+import { Field, fieldProps, PropertyFields, selectClass, TermsFields } from "../case-fields";
 
 type Lawyer = { id: string; name: string; email: string };
 
@@ -68,9 +66,6 @@ const STEPS = [
 const LAST = STEPS.length - 1;
 
 const stepOf = (field: string) => Math.max(0, STEPS.findIndex((s) => (s.fields as readonly string[]).includes(field)));
-
-const selectClass =
-  "h-11 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive";
 
 type WizardState = CreateCaseState | { status: "failed" };
 
@@ -185,12 +180,7 @@ export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
     startTransition(() => formAction(new FormData(event.currentTarget)));
   }
 
-  const field = (name: string) => ({
-    id: name,
-    name,
-    "aria-invalid": errors[name] ? true : undefined,
-    "aria-describedby": errors[name] ? `${name}-error` : undefined,
-  });
+  const field = (name: string) => fieldProps(name, errors);
 
   const sameEmails = emails.seller.trim() !== "" && emails.seller.trim().toLowerCase() === emails.buyer.trim().toLowerCase();
 
@@ -247,107 +237,11 @@ export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
       </div>
 
       <div hidden={step !== 1} className="flex flex-col gap-4">
-        <Field
-          label="Adresa nemovitosti"
-          name="address"
-          required
-          error={errors.address}
-          hint="Začněte psát a vyberte adresu z RÚIAN. Pokud ji nenajdete, napište ji celou ručně."
-        >
-          <AddressAutocomplete
-            id="address"
-            name="address"
-            value={address}
-            onChange={setAddress}
-            invalid={!!errors.address}
-            describedBy={errors.address ? "address-error" : undefined}
-            placeholder="např. Vinohradská 1234/56, 120 00 Praha 2"
-          />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {propertyType === "flat" ? (
-            <>
-              <Field label="Číslo jednotky" name="unitNumber" required error={errors.unitNumber}>
-                <Input {...field("unitNumber")} placeholder="např. 1234/12" />
-              </Field>
-              <Field label="Podíl na společných částech" name="commonPartsShare" required error={errors.commonPartsShare}>
-                <Input {...field("commonPartsShare")} placeholder="např. 6420/125430" />
-              </Field>
-            </>
-          ) : (
-            <>
-              <Field label="Číslo popisné" name="houseNumber" required error={errors.houseNumber}>
-                <Input {...field("houseNumber")} inputMode="numeric" placeholder="např. 321" />
-              </Field>
-              <Field label="Související pozemky" name="relatedParcels" error={errors.relatedParcels} hint="Parcelní čísla oddělte čárkou, např. 2346, 2347/1.">
-                <Input {...field("relatedParcels")} />
-              </Field>
-            </>
-          )}
-          <Field label="Parcelní číslo" name="parcelNumber" required error={errors.parcelNumber}>
-            <Input {...field("parcelNumber")} placeholder="např. 2345" />
-          </Field>
-          <Field label="Číslo listu vlastnictví" name="ownershipSheetNumber" required error={errors.ownershipSheetNumber}>
-            <Input {...field("ownershipSheetNumber")} inputMode="numeric" placeholder="např. 5678" />
-          </Field>
-          <Field label="Katastrální území" name="cadastralArea" required error={errors.cadastralArea}>
-            <Input {...field("cadastralArea")} placeholder="např. Vinohrady" />
-          </Field>
-          <Field label="Obec" name="municipality" required error={errors.municipality}>
-            <Input {...field("municipality")} placeholder="např. Praha" />
-          </Field>
-        </div>
-        <Field
-          label="Vlastnictví"
-          name="ownership"
-          required
-          error={errors.ownership}
-          hint="Podle listu vlastnictví. U SJM musí nemovitost prodat oba manželé společně."
-        >
-          <select {...field("ownership")} defaultValue="" className={selectClass}>
-            <option value="" disabled>
-              Vyberte typ vlastnictví
-            </option>
-            {Object.entries(ownershipLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </Field>
+        <PropertyFields propertyType={propertyType} address={address} onAddressChange={setAddress} errors={errors} />
       </div>
 
       <div hidden={step !== 2} className="flex flex-col gap-4">
-        <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
-          <Field label="Kupní cena" name="priceAmount" required error={errors.priceAmount}>
-            <AmountInput {...field("priceAmount")} suffix={currencySymbols[currency]} placeholder="např. 8 250 000" />
-          </Field>
-          <Field label="Měna" name="currency" required error={errors.currency}>
-            <select {...field("currency")} value={currency} onChange={(e) => setCurrency(e.target.value as Currency)} className={selectClass}>
-              <option value="CZK">CZK (Kč)</option>
-              <option value="EUR">EUR (€)</option>
-            </select>
-          </Field>
-        </div>
-        <Field
-          label="Záloha / rezervační poplatek"
-          name="depositAmount"
-          error={errors.depositAmount}
-          hint={`Nepovinné. Ve stejné měně jako kupní cena (${currency}).`}
-        >
-          <AmountInput {...field("depositAmount")} suffix={currencySymbols[currency]} />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Lhůta pro úhradu" name="paymentDeadline" required error={errors.paymentDeadline} hint="Do kdy má kupující složit kupní cenu do úschovy.">
-            <Input {...field("paymentDeadline")} type="date" min={todayInPrague()} />
-          </Field>
-          <Field label="Způsob úhrady" name="paymentMethod" required error={errors.paymentMethod}>
-            <Input {...field("paymentMethod")} defaultValue="Bankovním převodem do advokátní úschovy" />
-          </Field>
-        </div>
-        <Field label="Typ úschovy" name="escrowType" required error={errors.escrowType}>
-          <Input {...field("escrowType")} defaultValue="Advokátní úschova" />
-        </Field>
+        <TermsFields currency={currency} onCurrencyChange={setCurrency} errors={errors} />
       </div>
 
       <div hidden={step !== 3} className="flex flex-col gap-4">
@@ -614,44 +508,5 @@ function Item({ label, children }: { label: string; children: React.ReactNode })
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="mb-2 sm:mb-0">{children}</dd>
     </>
-  );
-}
-
-function Field({
-  label,
-  name,
-  required,
-  error,
-  hint,
-  children,
-}: {
-  label: string;
-  name: string;
-  required?: boolean;
-  error?: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={name}>
-        {label}
-        {required && (
-          <>
-            <span aria-hidden className="text-destructive">
-              *
-            </span>
-            <span className="sr-only">(povinné)</span>
-          </>
-        )}
-      </Label>
-      {children}
-      {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
-      {error && (
-        <p id={`${name}-error`} className="text-xs text-destructive">
-          {error}
-        </p>
-      )}
-    </div>
   );
 }

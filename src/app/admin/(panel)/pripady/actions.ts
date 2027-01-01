@@ -1,14 +1,22 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { auditLog, cases, parties, partySide, users, type PartySide } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { describeCaseChanges, editState } from "@/lib/case-edit";
 import { getCaseForUser, issuePartyLink, linkState, reopenPartyForm, revokePartyLink } from "@/lib/cases";
 import { caseWarnings } from "@/lib/review";
 import { verifyAddress } from "@/lib/ruian";
-import { caseFormSchema, formDataToObject, toCaseRecord, toFieldErrors, type FieldErrors } from "@/lib/validation/case";
+import {
+  caseEditSchema,
+  caseFormSchema,
+  formDataToObject,
+  toCaseRecord,
+  toFieldErrors,
+  type FieldErrors,
+} from "@/lib/validation/case";
 
 export type IssuedLink = { side: PartySide; path: string; expiresAt: Date };
 
@@ -198,4 +206,92 @@ export async function markReviewed(caseId: string): Promise<ReviewState> {
 
   revalidatePath(`/admin/pripady/${caseId}`);
   return { status: "reviewed" };
+}
+
+export type UpdateCaseState =
+  | { status: "idle" }
+  | { status: "error"; errors: FieldErrors }
+  | { status: "failed"; message: string }
+  /** A party submitted (confirmed the original data) and the lawyer has not confirmed overwriting it yet. */
+  | { status: "confirm"; submitted: PartySide[] }
+  | { status: "unchanged" }
+  | { status: "saved" };
+
+/**
+ * The owning lawyer edits the property and terms (not the property type or the parties' e-mails). Allowed while
+ * no party has submitted, or after a party reported a discrepancy; Escro admin never edits case content.
+ */
+export async function updateCase(caseId: string, formData: FormData): Promise<UpdateCaseState> {
+  const user = await requireUser();
+  if (user.role !== "lawyer") {
+    return { status: "failed", message: "Případ může upravit jen advokát, kterému případ patří." };
+  }
+  const found = await getCaseForUser(user, caseId);
+  if (!found) return { status: "failed", message: "Případ nebyl nalezen." };
+  const edit = editState(found.status, found.parties);
+  if (!edit.editable) {
+    return {
+      status: "failed",
+      message: "Případ už nelze upravit: strany odeslaly údaje a žádná nenahlásila nesrovnalost.",
+    };
+  }
+
+  const parsed = caseEditSchema().safeParse(formDataToObject(formData));
+  if (!parsed.success) return { status: "error", errors: toFieldErrors(parsed.error) };
+  if (parsed.data.propertyType !== found.propertyType) {
+    return { status: "failed", message: "Typ nemovitosti nelze u založeného případu měnit." };
+  }
+  const confirmed = formData.get("confirmed") === "yes";
+  if (edit.submitted.length > 0 && !confirmed) return { status: "confirm", submitted: edit.submitted };
+
+  const record = toCaseRecord(parsed.data);
+  // An unchanged address keeps its verification; a new one is checked against RÚIAN like in the wizard.
+  const before = found.property.address;
+  const next = record.property.address;
+  const address =
+    next.text === before.text && next.ruianCode === (before.ruianCode ?? null) ? before : await verifyAddress(next);
+  const property = { ...record.property, address };
+  const terms = record.terms;
+
+  const changes = describeCaseChanges({ property: found.property, terms: found.terms }, { property, terms });
+  if (changes.length === 0) return { status: "unchanged" };
+
+  const result = await db.transaction(async (tx) => {
+    // A party may have submitted since the page was loaded: then the lawyer has to see the warning first.
+    const submittedNow = await tx
+      .select({ side: parties.side })
+      .from(parties)
+      .where(and(eq(parties.caseId, caseId), isNotNull(parties.submittedAt)));
+    if (submittedNow.length > edit.submitted.length && !confirmed) {
+      return { status: "confirm", submitted: submittedNow.map((p) => p.side) } as const;
+    }
+
+    // A reviewed case was checked against the old data, so it goes back to be reviewed again.
+    const reopen = found.status === "reviewed";
+    await tx
+      .update(cases)
+      .set({ property, terms, ...(reopen ? { status: "filled" as const } : {}) })
+      .where(eq(cases.id, caseId));
+    await tx.insert(auditLog).values({
+      caseId,
+      userId: user.id,
+      action: "case.updated",
+      detail: { changes, submittedBefore: edit.submitted },
+    });
+    if (reopen) {
+      await tx.insert(auditLog).values({
+        caseId,
+        userId: user.id,
+        action: "case.status_changed",
+        detail: { from: "reviewed", to: "filled", reason: "case.updated" },
+      });
+    }
+    return { status: "saved" } as const;
+  });
+
+  if (result.status === "saved") {
+    revalidatePath(`/admin/pripady/${caseId}`);
+    revalidatePath("/admin/pripady");
+  }
+  return result;
 }

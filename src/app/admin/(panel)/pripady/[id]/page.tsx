@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
-import { ChevronDown, Eye, Info, TriangleAlert } from "lucide-react";
+import { ChevronDown, CircleCheck, Eye, Info, Pencil, TriangleAlert } from "lucide-react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PartyStateBadge, partyFillState } from "@/components/party-state-badge";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { partySide, type Address, type CaseStatus, type Party, type PartySide, type Terms } from "@/db/schema";
 
 import { requireUser, type SessionUser } from "@/lib/auth";
+import { editState, type CaseChange } from "@/lib/case-edit";
 import { getCaseForUser, linkState } from "@/lib/cases";
 import {
   auditActionLabels,
@@ -37,9 +40,10 @@ export const metadata: Metadata = { title: "Případ — Escro" };
 
 type CaseDetail = NonNullable<Awaited<ReturnType<typeof getCaseForUser>>>;
 
-export default async function CaseDetailPage({ params }: PageProps<"/admin/pripady/[id]">) {
+export default async function CaseDetailPage({ params, searchParams }: PageProps<"/admin/pripady/[id]">) {
   const user = await requireUser();
   const { id } = await params;
+  const justEdited = (await searchParams).upraveno === "1";
   const found = await getCaseForUser(user, id);
   // Same 404 for a missing case and for another lawyer's case.
   if (!found) notFound();
@@ -49,16 +53,26 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
   const cancelled = found.status === "cancelled";
   const warnings = caseWarnings(property, terms, parties);
   const spouseMissing = warnings.some((w) => w.id === "seller-spouse-missing");
+  // Only the owning lawyer edits, and only before the parties submit or after one reported a discrepancy.
+  const canEdit = user.role === "lawyer" && editState(found.status, found.parties).editable;
 
   return (
     <IssuedLinksProvider>
       <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">{property.address.text}</h1>
-          {/* Cancelled is struck through here in the detail, not in the list. */}
-          <Badge variant={caseStatusBadge[found.status]} className={cancelled ? "line-through" : undefined}>
-            {caseStatusLabels[found.status]}
-          </Badge>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-semibold tracking-tight">{property.address.text}</h1>
+            {/* Cancelled is struck through here in the detail, not in the list. */}
+            <Badge variant={caseStatusBadge[found.status]} className={cancelled ? "line-through" : undefined}>
+              {caseStatusLabels[found.status]}
+            </Badge>
+          </div>
+          {canEdit && (
+            <Link href={`/admin/pripady/${found.id}/upravit`} className={buttonVariants({ variant: "outline" })}>
+              <Pencil aria-hidden data-icon="inline-start" />
+              Upravit případ
+            </Link>
+          )}
         </div>
         {/* Escro admin never owns a case: make it obvious at first sight that this is someone else's case. */}
         {user.role === "escro_admin" && (
@@ -73,6 +87,13 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
           {propertyTypeLabels[found.propertyType]} · založeno {formatDate(found.createdAt)}
         </p>
       </div>
+
+      {justEdited && (
+        <p role="status" className="flex items-center gap-2 rounded-lg bg-success p-3 text-sm text-success-foreground">
+          <CircleCheck aria-hidden className="size-4 shrink-0" />
+          Změny případu jsou uložené a zapsané v historii změn.
+        </p>
+      )}
 
       <NextStep found={found} parties={parties} user={user} warningCount={warnings.length} />
 
@@ -127,6 +148,7 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
                     to in caseStatusLabels &&
                     `: ${caseStatusLabels[to as CaseStatus]}`}
                   <span className="text-muted-foreground"> · {actor}</span>
+                  {entry.action === "case.updated" && <ChangeList changes={entry.detail.changes} />}
                 </span>
               </li>
             );
@@ -134,6 +156,27 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
         </ol>
       </section>
     </IssuedLinksProvider>
+  );
+}
+
+function isCaseChange(value: unknown): value is CaseChange {
+  if (!value || typeof value !== "object") return false;
+  const { label, from, to } = value as Record<string, unknown>;
+  return typeof label === "string" && typeof from === "string" && typeof to === "string";
+}
+
+/** What a case edit changed, one field per line: „Kupní cena: 7 500 000 Kč → 7 800 000 Kč“. */
+function ChangeList({ changes }: { changes: unknown }) {
+  const items = Array.isArray(changes) ? changes.filter(isCaseChange) : [];
+  if (items.length === 0) return null;
+  return (
+    <ul className="mt-0.5 flex flex-col text-muted-foreground">
+      {items.map((c) => (
+        <li key={c.label} className="break-words">
+          {c.label}: {c.from} → <span className="text-foreground">{c.to}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
