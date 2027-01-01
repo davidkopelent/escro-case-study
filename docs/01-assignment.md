@@ -36,7 +36,7 @@ Escro je aplikace pro advokáty ke správě advokátní úschovy v realitních t
 | Uživatel | Úkol | Co potřebuje |
 | --- | --- | --- |
 | Kupující / prodávající | Vyplnit údaje do smlouvy | Jednoduchý formulář bez účtu, srozumitelné pokyny |
-| Advokát | Zkontrolovat a spravovat údaje | Přehled obou stran, editace, stav případu |
+| Advokát | Zkontrolovat a spravovat údaje | Přehled obou stran, upozornění na nesrovnalosti, stav případu |
 | Escro admin | Přehled všech případů | Seznam, přiřazení advokáta, stavy |
 
 ## 6. Rozsah MVP
@@ -96,7 +96,9 @@ Adresy (trvalého pobytu, sídla i nemovitosti) se ověřují přes veřejnou sl
 ## 8. Jak jsem ověřil, že to funguje
 
 - Nasazené demo: https://escro-case-study.vercel.app, demo účty výše.
-- Otestováno na nasazené verzi podle 32 E2E scénářů v [05 — Testing](05-testing.md): šťastná cesta obou stran, neplatný, zrušený a expirovaný odkaz, adresa nenalezená v RÚIAN i výpadek RÚIAN, duplicitní odeslání a dvojklik, selhání sítě při ukládání a odeslání, advokát nevidí cizí případy, Escro admin nemůže měnit obsah. Výsledky jsou zapsané tamtéž.
+- Otestováno 1. 1. 2027 na nasazené verzi podle scénářů v [05 — Testing](05-testing.md): založení případu průvodcem, formuláře obou stran (fyzická osoba se SJM i právnická osoba), RÚIAN našeptávání i ruční zadání adresy, validace (IČO, číslo účtu, datum po lhůtě), draft po obnovení stránky, neplatný, zrušený a už odeslaný odkaz, revokace odkazu, oprávnění (advokát nevidí cizí případy ani přímou URL, Escro admin vidí všechny případy), označení případu jako zkontrolovaného včetně záznamu v historii změn.
+- Známé nedostatky jsou jen drobnosti: validační hláška v průvodci zmizí až při dalším kroku a odkaz strany nelze v detailu znovu zobrazit, jen vygenerovat nový.
+- Netestováno: mobilní layout, expirace odkazu po 14 dnech a výpadek služby ČÚZK.
 
 ## 9. Otevřené otázky
 
@@ -119,4 +121,4 @@ Adresy (trvalého pobytu, sídla i nemovitosti) se ověřují přes veřejnou sl
 
 ## Poznámka k vibecodingu
 
-[Krátce vlastními slovy: co podle tebe odlišuje dobrý vibecoding od špatného a jak jsi to tady dodržel.]
+Co podle mě odlišuje špatný vibecoding od dobrého, je kvalitní zadání, jasná představa o tom, co má aplikace umět a co má být její výstup, pravidla pro psaní kódu a pro strukturu celé aplikace a průběžné dodržování toho, aby to tak bylo. Proto jsem si nejdřív sepsal zadání a specifikaci, stavěl po krocích a každou obrazovku ověřoval na nasazené verzi, ne jen lokálně. AI pak píše kód, ale odpovědnost za to, co vzniká a jestli to funguje, zůstává na mně.
