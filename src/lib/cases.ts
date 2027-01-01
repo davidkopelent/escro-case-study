@@ -32,7 +32,7 @@ export async function listCases(user: SessionUser, status?: CaseStatus) {
     with: {
       lawyer: { columns: { name: true } },
       parties: {
-        columns: { side: true, submittedAt: true },
+        columns: { side: true, submittedAt: true, email: true },
         // Only whether a draft exists: the list must not load the party's personal data.
         extras: (table, { sql }) => ({ hasDraft: sql<boolean>`${table.draft} is not null`.as("has_draft") }),
       },

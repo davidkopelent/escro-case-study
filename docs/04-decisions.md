@@ -245,3 +245,7 @@ Login nemá omezení počtu pokusů ani CSRF token navíc (Server Actions kontro
 ## Průvodce založením: potvrzení před zahozením
 **Rozhodnutí:** Když je v průvodci něco vyplněné, „Zrušit“ otevře dialog „Zahodit rozpracovaný případ?“ a zavření nebo obnovení karty upozorní prohlížečem. Nevyplněný průvodce odejde bez dotazu. Odkazy v hlavičce administrace dialog nespouští.
 **Proč:** Vyplnění průvodce zabere několik minut a rozpracovaný případ se neukládá; jedno kliknutí ho nesmí zahodit (AGENTS.md: destruktivní akce s potvrzením).
+
+## Seznam případů: rychlé hledání
+**Rozhodnutí:** Nad tabulkou případů je pole „Hledat případy“. Hledá v adrese nemovitosti, katastrálním území, obci, čísle parcely a jednotky a v e-mailech smluvních stran; Escro admin navíc ve jménu advokáta. Nerozlišuje velikost písmen ani diakritiku („vinohradska“ najde „Vinohradská“) a víc slov musí sedět všechna. Filtruje se v prohlížeči nad už načteným seznamem (ten respektuje role na serveru), dotaz se drží v URL (`?q=`), takže přežije návrat z detailu i přepnutí filtru stavu. Počty u filtrů stavu hledání nemění.
+**Proč:** Advokát i admin hledají případ nejčastěji podle adresy nebo podle strany, která se ozvala e-mailem. Seznam se načítá celý, takže filtrování na klientu je okamžité a nepotřebuje další dotaz do databáze. Při stovkách případů by se hledání přesunulo na server (SQL `ILIKE` + stránkování).

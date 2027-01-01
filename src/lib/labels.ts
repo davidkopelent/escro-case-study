@@ -98,3 +98,8 @@ export function formatAccount(account: string): string {
   const compact = account.replace(/\s+/g, "").toUpperCase();
   return /^[A-Z]{2}\d{2}/.test(compact) ? compact.replace(/(.{4})/g, "$1 ").trim() : account.trim();
 }
+
+/** Lowercase without diacritics, so „vinohradska“ finds „Vinohradská“ in the case list search. */
+export function normalizeSearch(text: string) {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
