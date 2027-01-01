@@ -259,3 +259,7 @@ Login nemá omezení počtu pokusů ani CSRF token navíc (Server Actions kontro
 - Úprava zkontrolovaného případu (jde jen při nahlášené nesrovnalosti) ho vrátí do stavu „Vyplněno oběma stranami“, protože kontrola se týkala původních údajů; změna stavu se zapíše do historie.
 - Odeslané údaje stran se úpravou neotevírají; pokud má strana nové údaje potvrdit, advokát jí vygeneruje nový odkaz (stávající chování).
 **Proč:** Překlep v ceně nebo parcele by jinak znamenal zrušit případ a založit nový. Po odeslání stran se údaje mění jen jako oprava nahlášené nesrovnalosti, aby se potvrzené údaje neměnily potichu.
+
+## Administrace na mobilu: kompaktní hlavička a filtry
+**Rozhodnutí:** Na mobilu je hlavička na jeden řádek (značka, sekce, odhlášení jako ikona; jméno uživatele je v popisku tlačítka), filtry stavu jsou jeden vodorovně posuvný pruh místo tří zalomených řádků a aktivní filtr se do pruhu sám posune. Desktop beze změny.
+**Proč:** Na šířce telefonu zabíraly hlavička a filtry skoro třetinu obrazovky nad seznamem případů.

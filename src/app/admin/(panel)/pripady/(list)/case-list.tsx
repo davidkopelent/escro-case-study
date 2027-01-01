@@ -2,7 +2,7 @@
 
 import { Search, X } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PartyStateBadge, type PartyFillState } from "@/components/party-state-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { CaseStatus } from "@/db/schema";
 import { caseStatusBadge, caseStatusLabels, normalizeSearch } from "@/lib/labels";
+import { cn } from "@/lib/utils";
 
 export type CaseListItem = {
   id: string;
@@ -43,6 +44,13 @@ export function CaseList({
   empty: React.ReactNode;
 }) {
   const [query, setQuery] = useState(initialQuery);
+  const filtersRef = useRef<HTMLElement>(null);
+
+  // The active chip may sit off-screen in the swipeable row on a phone: bring it into view.
+  useEffect(() => {
+    const active = filtersRef.current?.querySelector<HTMLElement>("[aria-current=page]");
+    active?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [status]);
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
 
   // Every word must match somewhere, so „vinohrady novak“ narrows down instead of widening.
@@ -68,7 +76,12 @@ export function CaseList({
 
   return (
     <>
-      <nav aria-label="Filtr podle stavu" className="flex flex-wrap gap-2">
+      {/* On a phone the chips are one swipeable row running to the screen edges, instead of three wrapped rows. */}
+      <nav
+        ref={filtersRef}
+        aria-label="Filtr podle stavu"
+        className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden"
+      >
         <FilterLink href={filterHref()} active={!status} count={total}>
           Vše
         </FilterLink>
@@ -211,7 +224,7 @@ function FilterLink({
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={buttonVariants({ variant: active ? "secondary" : "ghost", size: "sm" })}
+      className={cn(buttonVariants({ variant: active ? "secondary" : "ghost", size: "sm" }), "shrink-0 snap-start")}
     >
       {children}
       <span className="tabular-nums text-muted-foreground">{count}</span>
