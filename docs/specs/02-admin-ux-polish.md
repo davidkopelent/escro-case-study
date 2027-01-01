@@ -1,4 +1,4 @@
-# 02 — Admin login a případy: úprava po UX revizi
+# Spec — Admin login a případy: úprava po UX revizi
 
 Revize nasazené verze 31. 12. 2026. Tato úprava mění a doplňuje spec 02; původní rozsah (login, role, založení případu, linky, audit log) platí, níže jsou změny.
 

@@ -1,4 +1,4 @@
-# 01 — Scaffold, databáze, deploy
+# Spec — Scaffold, databáze, deploy
 
 ## Cíl
 Prázdná, ale nasazená aplikace s databází a demo daty. Deploy je tím ověřený od prvního kroku.

@@ -1,4 +1,4 @@
-# 02 — Admin login a případy
+# Spec — Admin login a případy
 
 ## Cíl
 Přihlášený advokát založí případ a získá linky pro obě strany; Escro admin vidí všechny případy. Oprávnění platí na serveru, ne jen v UI.

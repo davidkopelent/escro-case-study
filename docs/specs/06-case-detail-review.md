@@ -1,4 +1,4 @@
-# 05 — Detail případu a kontrola údajů
+# Spec — Detail případu a kontrola údajů
 
 ## Cíl
 Advokát v detailu případu vidí vyplněné údaje obou stran, nesrovnalosti a chybějící věci, a může případ označit jako zkontrolovaný. Bez toho formulář stran nemá pro advokáta výstup — tohle je největší mezera současné verze (UX revize 31. 12. 2026).

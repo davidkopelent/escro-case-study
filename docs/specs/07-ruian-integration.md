@@ -1,4 +1,4 @@
-# 04 — RÚIAN autocomplete adres
+# Spec — RÚIAN autocomplete adres
 
 ## Cíl
 Adresy ve formuláři strany (a při zakládání případu) se vybírají z registru RÚIAN místo ručního psaní. Méně překlepů, jednotný formát, ověřená adresa pro smlouvu. Jediná požadovaná integrace ze zadání.

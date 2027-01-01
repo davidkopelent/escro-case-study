@@ -1,4 +1,4 @@
-# 03 — Formulář pro smluvní strany
+# Spec — Formulář pro smluvní strany
 
 ## Cíl
 Prodávající a kupující přes link od advokáta vyplní a odešlou údaje pro smlouvu. Strany jsou laici, vyplňují to jednou v životě, často na mobilu. Jednoduchost a srozumitelnost mají přednost před úplností — co strana neví, doplní advokát.
