@@ -29,6 +29,7 @@ import {
 import { caseWarnings, defectLabels, depositAfterDeadline, submittedData, type CaseWarning } from "@/lib/review";
 import type { PartyData } from "@/lib/validation/party";
 import { cn } from "@/lib/utils";
+import { CaseTabs, type CaseTab } from "./case-tabs";
 import { GenerateLinksButton, IssuedLinksHint, IssuedLinksProvider } from "./issued-links";
 import { PartyLinkAction } from "./party-link";
 import { ReviewAction } from "./review-action";
@@ -43,7 +44,9 @@ type CaseDetail = NonNullable<Awaited<ReturnType<typeof getCaseForUser>>>;
 export default async function CaseDetailPage({ params, searchParams }: PageProps<"/admin/pripady/[id]">) {
   const user = await requireUser();
   const { id } = await params;
-  const justEdited = (await searchParams).upraveno === "1";
+  const query = await searchParams;
+  const justEdited = query.upraveno === "1";
+  const initialTab: CaseTab = query.zalozka === "historie" ? "historie" : "prehled";
   const found = await getCaseForUser(user, id);
   // Same 404 for a missing case and for another lawyer's case.
   if (!found) notFound();
@@ -55,24 +58,29 @@ export default async function CaseDetailPage({ params, searchParams }: PageProps
   const spouseMissing = warnings.some((w) => w.id === "seller-spouse-missing");
   // Only the owning lawyer edits, and only before the parties submit or after one reported a discrepancy.
   const canEdit = user.role === "lawyer" && editState(found.status, found.parties).editable;
+  const statusBadge = (
+    // Cancelled is struck through here in the detail, not in the list.
+    <Badge variant={caseStatusBadge[found.status]} className={cancelled ? "line-through" : undefined}>
+      {caseStatusLabels[found.status]}
+    </Badge>
+  );
 
   return (
     <IssuedLinksProvider>
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-semibold tracking-tight">{property.address.text}</h1>
-            {/* Cancelled is struck through here in the detail, not in the list. */}
-            <Badge variant={caseStatusBadge[found.status]} className={cancelled ? "line-through" : undefined}>
-              {caseStatusLabels[found.status]}
-            </Badge>
+      <div className="flex flex-col gap-3">
+        {/* Type and creation date sit right under the name, as its subtitle; the edit action comes after them. */}
+        <div className="flex flex-col gap-0.5">
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl leading-tight font-semibold tracking-tight">{property.address.text}</h1>
+            <span className="hidden shrink-0 sm:inline-flex">{statusBadge}</span>
           </div>
-          {canEdit && (
-            <Link href={`/admin/pripady/${found.id}/upravit`} className={buttonVariants({ variant: "outline" })}>
-              <Pencil aria-hidden data-icon="inline-start" />
-              Upravit případ
-            </Link>
-          )}
+          {/* On a phone the long address takes the whole row, so the status joins the type and date below it. */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+            <span className="sm:hidden">{statusBadge}</span>
+            <span>
+              {propertyTypeLabels[found.propertyType]} · založeno {formatDate(found.createdAt)}
+            </span>
+          </div>
         </div>
         {/* Escro admin never owns a case: make it obvious at first sight that this is someone else's case. */}
         {user.role === "escro_admin" && (
@@ -83,9 +91,14 @@ export default async function CaseDetailPage({ params, searchParams }: PageProps
             </Badge>
           </div>
         )}
-        <p className="text-sm text-muted-foreground">
-          {propertyTypeLabels[found.propertyType]} · založeno {formatDate(found.createdAt)}
-        </p>
+        {canEdit && (
+          <div>
+            <Link href={`/admin/pripady/${found.id}/upravit`} className={buttonVariants({ variant: "outline" })}>
+              <Pencil aria-hidden data-icon="inline-start" />
+              Upravit případ
+            </Link>
+          </div>
+        )}
       </div>
 
       {justEdited && (
@@ -97,64 +110,68 @@ export default async function CaseDetailPage({ params, searchParams }: PageProps
 
       <NextStep found={found} parties={parties} user={user} warningCount={warnings.length} />
 
-      {warnings.length > 0 && <Warnings warnings={warnings} />}
+      <CaseTabs
+        initialTab={initialTab}
+        historyCount={found.auditLog.length}
+        overview={
+          <>
+            {warnings.length > 0 && <Warnings warnings={warnings} />}
 
-      <section aria-labelledby="parties" className="flex flex-col gap-2">
-        <h2 id="parties" className="text-base font-semibold">
-          Strany
-        </h2>
-        <div className="grid items-start gap-4 md:grid-cols-2">
-          {parties.map((party) => (
-            <PartyCard
-              key={party.side}
-              caseId={found.id}
-              party={party}
-              terms={terms}
-              spouseMissing={party.side === "seller" && spouseMissing}
-              cancelled={cancelled}
-            />
-          ))}
-        </div>
-      </section>
+            <section aria-labelledby="parties" className="flex flex-col gap-2">
+              <h2 id="parties" className="text-base font-semibold">
+                Smluvní strany
+              </h2>
+              <div className="grid items-start gap-4 md:grid-cols-2">
+                {parties.map((party) => (
+                  <PartyCard
+                    key={party.side}
+                    caseId={found.id}
+                    party={party}
+                    terms={terms}
+                    spouseMissing={party.side === "seller" && spouseMissing}
+                    cancelled={cancelled}
+                  />
+                ))}
+              </div>
+            </section>
 
-      <PropertySummary found={found} />
-
-      <section aria-labelledby="history" className="flex flex-col gap-2">
-        <h2 id="history" className="text-base font-semibold">
-          Historie změn
-        </h2>
-        <ol className="flex flex-col gap-2 text-sm sm:gap-1.5">
-          {found.auditLog.map((entry) => {
-            const side = isPartySide(entry.detail.side) ? entry.detail.side : null;
-            const to = entry.detail.to;
-            // Without a user, the action came from a party's link, or the app changed the status after a submission.
-            const actor =
-              entry.user?.name ??
-              (entry.action === "case.status_changed"
-                ? "automaticky"
-                : side
-                  ? `${partySideLabels[side]} přes odkaz`
-                  : "strana přes odkaz");
-            return (
-              // Fixed date column, so every action starts at the same place whatever the date's length;
-              // on a phone the date sits above the action.
-              <li key={entry.id} className="grid gap-x-4 sm:grid-cols-[9.5rem_1fr]">
-                <span className="text-muted-foreground tabular-nums">{formatDateTime(entry.createdAt)}</span>
-                <span>
-                  {auditActionLabels[entry.action] ?? entry.action}
-                  {entry.user && side && ` pro ${partySideGenitive[side]}`}
-                  {entry.action === "case.status_changed" &&
-                    typeof to === "string" &&
-                    to in caseStatusLabels &&
-                    `: ${caseStatusLabels[to as CaseStatus]}`}
-                  <span className="text-muted-foreground"> · {actor}</span>
-                  {entry.action === "case.updated" && <ChangeList changes={entry.detail.changes} />}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-      </section>
+            <PropertySummary found={found} />
+          </>
+        }
+        history={
+          <ol className="flex flex-col gap-2 text-sm sm:gap-1.5">
+            {found.auditLog.map((entry) => {
+              const side = isPartySide(entry.detail.side) ? entry.detail.side : null;
+              const to = entry.detail.to;
+              // Without a user, the action came from a party's link, or the app changed the status after a submission.
+              const actor =
+                entry.user?.name ??
+                (entry.action === "case.status_changed"
+                  ? "automaticky"
+                  : side
+                    ? `${partySideLabels[side]} přes odkaz`
+                    : "strana přes odkaz");
+              return (
+                // Fixed date column, so every action starts at the same place whatever the date's length;
+                // on a phone the date sits above the action.
+                <li key={entry.id} className="grid gap-x-4 sm:grid-cols-[9.5rem_1fr]">
+                  <span className="text-muted-foreground tabular-nums">{formatDateTime(entry.createdAt)}</span>
+                  <span>
+                    {auditActionLabels[entry.action] ?? entry.action}
+                    {entry.user && side && ` pro ${partySideGenitive[side]}`}
+                    {entry.action === "case.status_changed" &&
+                      typeof to === "string" &&
+                      to in caseStatusLabels &&
+                      `: ${caseStatusLabels[to as CaseStatus]}`}
+                    <span className="text-muted-foreground"> · {actor}</span>
+                    {entry.action === "case.updated" && <ChangeList changes={entry.detail.changes} />}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        }
+      />
     </IssuedLinksProvider>
   );
 }

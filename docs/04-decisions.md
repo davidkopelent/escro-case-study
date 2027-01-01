@@ -263,3 +263,7 @@ Login nemá omezení počtu pokusů ani CSRF token navíc (Server Actions kontro
 ## Administrace na mobilu: kompaktní hlavička a filtry
 **Rozhodnutí:** Na mobilu je hlavička na jeden řádek (značka, sekce, odhlášení jako ikona; jméno uživatele je v popisku tlačítka), filtry stavu jsou jeden vodorovně posuvný pruh místo tří zalomených řádků a aktivní filtr se do pruhu sám posune. Desktop beze změny.
 **Proč:** Na šířce telefonu zabíraly hlavička a filtry skoro třetinu obrazovky nad seznamem případů.
+
+## Detail případu: historie změn v záložce
+**Rozhodnutí:** Pod akčním pruhem jsou dvě záložky: „Přehled“ (upozornění, smluvní strany, nemovitost a podmínky) a „Historie změn“ s počtem záznamů. Otevřená záložka se drží v URL (`?zalozka=historie`). Komponenta `components/ui/tabs.tsx` stojí na Base UI, které už projekt má přes shadcn/ui, takže žádná nová závislost. Typ nemovitosti a datum založení jsou hned pod názvem, na mobilu v tomtéž řádku i stav; „Upravit případ“ až pod nimi.
+**Proč:** Historie s každou úpravou roste a odsouvala podstatné údaje; advokát ji potřebuje jen občas.
