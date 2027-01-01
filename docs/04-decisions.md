@@ -233,3 +233,11 @@ Login nemá omezení počtu pokusů ani CSRF token navíc (Server Actions kontro
 - Vlastní `not-found.tsx` a `error.tsx` v kořeni i v adminu (v adminu zůstává hlavička) a `global-error.tsx` pro chybu kořenového layoutu. Technické detaily zůstávají v logu serveru.
 **Proč:** Spec 09 požaduje rozlišitelné stavy linku s dalším krokem a žádnou ztrátu dat při výpadku sítě. Straně, která dostala zrušený link, nepomůže rada „zkontrolujte, že jste ho zkopírovali celý“.
 **Alternativa:** Samostatná tabulka zrušených hashů — stejný výsledek, víc kódu; nebo ukládat rozpracovaný formulář do `localStorage` — přežije zavření prohlížeče, ale nechává osobní údaje v zařízení.
+
+## Drobné opravy z E2E testu 1. 1. 2027
+**Rozhodnutí:**
+- Průvodce založením: po každé změně se znovu ověří jen pole, která už chybu ukazují, takže hláška zmizí hned po opravě (i u výběrů a dvojic jako záloha a cena). Pole bez chyby se během psaní neoznačují, ověří se až při přechodu na další krok.
+- Příklad čísla účtu v nápovědě i v chybové hlášce je `19-2000145399/0800` (projde kontrolním součtem); dřívější `123456789/0800` by sám validací neprošel.
+- Karta strany v detailu říká v každém stavu odkazu, že se odkaz zobrazuje jen jednou a co udělá nový (starý přestane platit). Chování zůstává: platný odkaz se zruší a vygeneruje nový.
+- Escro admin vidí v detailu nahoře štítek „Admin pohled — případ advokáta {jméno}“; jméno advokáta v podnadpisu tím odpadlo, aby se neopakovalo.
+**Proč:** Nálezy z E2E testu: hlášky zůstávaly viset po opravě, příklad účtu byl neplatný a admin nemusel poznat, že je v cizím případu.

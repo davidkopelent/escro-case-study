@@ -672,7 +672,7 @@ function RoleStep({ side, terms, ...fields }: FieldProps & { side: PartySide; te
           name="bankAccount"
           label="Číslo účtu pro případné vrácení peněz"
           inputMode="text"
-          hint="Proč to potřebujeme: kdyby převod neproběhl, vrátí advokát peníze z úschovy na tento účet. Ve tvaru 123456789/0800 nebo IBAN."
+          hint="Proč to potřebujeme: kdyby převod neproběhl, vrátí advokát peníze z úschovy na tento účet. Ve tvaru 19-2000145399/0800 (předčíslí je nepovinné) nebo IBAN."
         />
         <TextField
           {...fields}
@@ -697,7 +697,7 @@ function RoleStep({ side, terms, ...fields }: FieldProps & { side: PartySide; te
         {...fields}
         name="bankAccount"
         label="Číslo účtu pro výplatu kupní ceny"
-        hint="Proč to potřebujeme: na tento účet advokát vyplatí kupní cenu z úschovy. Ve tvaru 123456789/0800 nebo IBAN."
+        hint="Proč to potřebujeme: na tento účet advokát vyplatí kupní cenu z úschovy. Ve tvaru 19-2000145399/0800 (předčíslí je nepovinné) nebo IBAN."
       />
       <fieldset className="flex flex-col gap-4">
         <legend className="mb-1 text-sm font-semibold">Právní vady nemovitosti</legend>

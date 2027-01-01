@@ -93,6 +93,16 @@ export function PartyLinkAction({
         </div>
       )}
 
+      {/* Links are stored only as a hash, so every state says the link is shown once and what a new one does. */}
+      <p className="text-sm text-muted-foreground">
+        {issued && link === "active"
+          ? "Odkaz se zobrazuje jen jednou — zkopírujte ho teď a pošlete straně. Po opuštění stránky ho už znovu nezobrazíme."
+          : link === "active"
+            ? "Odkaz se zobrazuje jen jednou a znovu ho zobrazit nelze. Pokud ho strana nemá, zrušte ho a vygenerujte nový — starý tím přestane platit."
+            : link === "submitted"
+              ? "Nový odkaz otevře straně formulář k opravě. Zobrazí se jen jednou a dosavadní odkaz přestane platit."
+              : "Odkaz se po vygenerování zobrazí jen jednou — hned ho zkopírujte a pošlete straně."}
+      </p>
       {revoked && link !== "active" && (
         <p role="status" className="text-sm text-muted-foreground">
           Odkaz pro {who} byl zrušen. Strana se přes něj už nedostane k formuláři.

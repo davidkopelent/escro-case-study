@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ChevronDown, Info, TriangleAlert } from "lucide-react";
+import { ChevronDown, Eye, Info, TriangleAlert } from "lucide-react";
 import { notFound } from "next/navigation";
 import { PartyStateBadge, partyFillState } from "@/components/party-state-badge";
 import { Badge } from "@/components/ui/badge";
@@ -60,10 +60,17 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
             {caseStatusLabels[found.status]}
           </Badge>
         </div>
+        {/* Escro admin never owns a case: make it obvious at first sight that this is someone else's case. */}
+        {user.role === "escro_admin" && (
+          <div>
+            <Badge variant="outline" className="h-auto whitespace-normal">
+              <Eye aria-hidden data-icon="inline-start" />
+              Admin pohled — případ advokáta {found.lawyer.name}
+            </Badge>
+          </div>
+        )}
         <p className="text-sm text-muted-foreground">
           {propertyTypeLabels[found.propertyType]} · založeno {formatDate(found.createdAt)}
-          {/* The lawyer sees only own cases, so their name is useful only to Escro admin. */}
-          {user.role === "escro_admin" && ` · advokát ${found.lawyer.name}`}
         </p>
       </div>
 

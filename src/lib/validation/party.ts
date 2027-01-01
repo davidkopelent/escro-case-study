@@ -119,7 +119,7 @@ const ico = required("Vyplňte IČO.")
   );
 
 const ACCOUNT_ERROR =
-  "Číslo účtu není platné. Zadejte ho ve tvaru 123456789/0800 (případně s předčíslím 19-123456789/0800) nebo jako IBAN a zkontrolujte, zda je opsané správně.";
+  "Číslo účtu není platné. Zadejte ho ve tvaru 2000145399/0800 (případně s předčíslím 19-2000145399/0800) nebo jako IBAN a zkontrolujte, zda je opsané správně.";
 
 /** Czech account or IBAN; any invalid value (format or checksum) gets the same message. */
 const bankAccount = required("Vyplňte číslo účtu.")

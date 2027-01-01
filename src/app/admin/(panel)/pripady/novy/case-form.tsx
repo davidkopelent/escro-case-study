@@ -140,6 +140,19 @@ export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
     setStep(step + 1);
   }
 
+  /**
+   * After any change, re-checks the fields that currently show an error, so a message disappears as soon as
+   * the field is fixed (also for selects and for pairs like deposit vs. price). Fields without an error are
+   * left alone until the next step, so nothing is flagged halfway through typing.
+   */
+  function recheckErrors() {
+    const shown = Object.keys(errors);
+    if (shown.length === 0) return;
+    const result = parse();
+    const current = result.success ? {} : toFieldErrors(result.error);
+    setErrors(Object.fromEntries(shown.filter((name) => current[name]).map((name) => [name, current[name]])));
+  }
+
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (step < LAST) return goNext();
@@ -159,7 +172,12 @@ export function CaseForm({ lawyers }: { lawyers: Lawyer[] | null }) {
   const sameEmails = emails.seller.trim() !== "" && emails.seller.trim().toLowerCase() === emails.buyer.trim().toLowerCase();
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} noValidate className="flex flex-col gap-6 rounded-lg border bg-card p-6">
+    <form
+      ref={formRef}
+      onSubmit={onSubmit}
+      onChange={recheckErrors}
+      noValidate
+      className="flex flex-col gap-6 rounded-lg border bg-card p-6">
       <Progress step={step} />
 
       <div className="flex flex-col gap-1">
