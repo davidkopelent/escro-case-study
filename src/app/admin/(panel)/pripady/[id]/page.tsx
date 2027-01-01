@@ -102,7 +102,7 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
         <h2 id="history" className="text-base font-semibold">
           Historie změn
         </h2>
-        <ol className="flex flex-col gap-1.5 text-sm">
+        <ol className="flex flex-col gap-2 text-sm sm:gap-1.5">
           {found.auditLog.map((entry) => {
             const side = isPartySide(entry.detail.side) ? entry.detail.side : null;
             const to = entry.detail.to;
@@ -115,8 +115,10 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
                   ? `${partySideLabels[side]} přes odkaz`
                   : "strana přes odkaz");
             return (
-              <li key={entry.id} className="flex flex-wrap gap-x-2">
-                <span className="text-muted-foreground">{formatDateTime(entry.createdAt)}</span>
+              // Fixed date column, so every action starts at the same place whatever the date's length;
+              // on a phone the date sits above the action.
+              <li key={entry.id} className="grid gap-x-4 sm:grid-cols-[9.5rem_1fr]">
+                <span className="text-muted-foreground tabular-nums">{formatDateTime(entry.createdAt)}</span>
                 <span>
                   {auditActionLabels[entry.action] ?? entry.action}
                   {entry.user && side && ` pro ${partySideGenitive[side]}`}
@@ -124,8 +126,8 @@ export default async function CaseDetailPage({ params }: PageProps<"/admin/pripa
                     typeof to === "string" &&
                     to in caseStatusLabels &&
                     `: ${caseStatusLabels[to as CaseStatus]}`}
+                  <span className="text-muted-foreground"> · {actor}</span>
                 </span>
-                <span className="text-muted-foreground">· {actor}</span>
               </li>
             );
           })}
@@ -278,7 +280,12 @@ function PartyCard({
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between gap-3">
           <h3 className="font-semibold">{partySideLabels[party.side]}</h3>
-          <PartyStateBadge state={partyFillState({ submittedAt: party.submittedAt, hasDraft: party.draft !== null })} />
+          <PartyStateBadge
+            state={partyFillState({
+              submittedAt: party.submittedAt,
+              hasDraft: party.draft !== null,
+            })}
+          />
         </div>
         <p className="text-sm break-all text-muted-foreground">
           {party.email}

@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, LoaderCircle, TriangleAlert } from "lucide-react";
+import { CircleAlert, LoaderCircle, MessageCircleQuestion, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AddressAutocomplete } from "@/components/address-autocomplete";
 import { Brand } from "@/components/brand";
@@ -50,7 +50,7 @@ type Outcome = "submitted" | "expired" | "invalid" | "revoked";
 const stepTitles: Record<StepId, string> = {
   intro: "Nemovitost a podmínky",
   person: "Osobní údaje",
-  spouse: "Společné jmění",
+  spouse: "Vlastnictví",
   role: "Platba a další údaje",
   summary: "Souhrn a odeslání",
 };
@@ -282,7 +282,12 @@ export function PartyForm({
             </span>
           )}
         </p>
-        <ol className="grid gap-1" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
+        <ol
+          className="grid gap-1"
+          style={{
+            gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))`,
+          }}
+        >
           {steps.map((s, i) => (
             <li key={s} className="flex flex-col gap-1.5" aria-current={i === index ? "step" : undefined}>
               <span aria-hidden className={cn("h-1 rounded-full", i <= index ? "bg-primary" : "bg-muted")} />
@@ -297,13 +302,18 @@ export function PartyForm({
             </li>
           ))}
         </ol>
-        <p className="text-xs text-muted-foreground">
-          Dotazy k vyplnění: {lawyerName},{" "}
+      </div>
+
+      {/* Contact strip: visually apart from the progress bar and the step card, so it doesn't read as part of the form. */}
+      <aside className="flex items-start gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+        <MessageCircleQuestion aria-hidden className="mt-px size-4 shrink-0" />
+        <p>
+          Potřebujete poradit? Kontaktujte svého advokáta: <span className="text-foreground">{lawyerName}</span>,{" "}
           <a href={`mailto:${lawyerEmail}`} className="whitespace-nowrap text-accent underline underline-offset-4">
             {lawyerEmail}
           </a>
         </p>
-      </div>
+      </aside>
 
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-6">
         {/* overflow-visible: the address suggestions may reach below the card and must not be cut off. */}
@@ -312,7 +322,12 @@ export function PartyForm({
             <h1 ref={headingRef} tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">
               {stepTitles[step]}
             </h1>
-            {step !== "summary" && (
+            {/* Sits right under the heading (like the note on other steps), not a full section gap below it. */}
+            {step === "summary" ? (
+              <p className="text-sm text-muted-foreground">
+                Zkontrolujte údaje. Po odeslání je už přes odkaz nebude možné upravit.
+              </p>
+            ) : (
               <p className="text-xs text-muted-foreground">Všechna pole jsou povinná, pokud u nich není „nepovinné“.</p>
             )}
           </div>
@@ -775,10 +790,6 @@ function SummaryStep({
 
   return (
     <>
-      <p className="text-sm text-muted-foreground">
-        Zkontrolujte údaje. Po odeslání je už přes odkaz nebude možné upravit.
-      </p>
-
       <SummarySection title={stepTitles.intro} onEdit={() => goTo("intro")}>
         <Item label="Nemovitost">
           {propertyTypeLabels[propertyType]}, {property.address.text}
@@ -1001,7 +1012,9 @@ function AddressField({
   errors,
   changeFields,
   blur,
-}: BaseFieldProps & { name: "address" | "registeredOffice" | "spouseAddress" }) {
+}: BaseFieldProps & {
+  name: "address" | "registeredOffice" | "spouseAddress";
+}) {
   const error = errors[name];
   const code = values[`${name}Code`] || null;
   return (
@@ -1014,7 +1027,11 @@ function AddressField({
       )}
       <AddressAutocomplete
         id={name}
-        value={{ text: values[name] ?? "", code, verifiedAt: values[`${name}VerifiedAt`] || null }}
+        value={{
+          text: values[name] ?? "",
+          code,
+          verifiedAt: values[`${name}VerifiedAt`] || null,
+        }}
         onChange={(address) =>
           changeFields({
             [name]: address.text,
