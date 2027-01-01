@@ -179,6 +179,9 @@ export function PartyForm({
 
   const steps = visibleSteps(values);
   const index = Math.max(0, steps.indexOf(step));
+  // Steps up to the first incomplete one can be opened from the progress bar; once everything is filled in,
+  // that is every step, so the party can jump around instead of clicking Zpět/Pokračovat.
+  const reachable = steps.indexOf(resumeStep(side, values));
 
   function change(name: FieldName, value: string, { validateNow = false } = {}) {
     changeFields({ [name]: value });
@@ -288,19 +291,47 @@ export function PartyForm({
             gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))`,
           }}
         >
-          {steps.map((s, i) => (
-            <li key={s} className="flex flex-col gap-1.5" aria-current={i === index ? "step" : undefined}>
-              <span aria-hidden className={cn("h-1 rounded-full", i <= index ? "bg-primary" : "bg-muted")} />
+          {steps.map((s, i) => {
+            const bar = (
+              <span
+                aria-hidden
+                className={cn("h-1 rounded-full", i <= index || i < reachable ? "bg-primary" : "bg-muted")}
+              />
+            );
+            const label = (
               <span
                 className={cn(
-                  "hidden text-xs sm:block",
+                  "hidden text-xs underline-offset-4 group-hover:text-foreground group-hover:underline sm:block",
                   i === index ? "font-medium text-foreground" : "text-muted-foreground",
                 )}
               >
                 {stepTitles[s]}
               </span>
-            </li>
-          ))}
+            );
+            return (
+              <li key={s} className="flex flex-col" aria-current={i === index ? "step" : undefined}>
+                {i !== index && i <= reachable ? (
+                  // The ::after stretches the hit area to 44 px on a phone (where only the bar shows) without
+                  // moving the layout.
+                  <button
+                    type="button"
+                    onClick={() => goTo(s)}
+                    disabled={submitting}
+                    aria-label={`Přejít na krok ${i + 1}: ${stepTitles[s]}`}
+                    className="group relative flex cursor-pointer flex-col gap-1.5 rounded-sm text-left outline-none after:absolute after:inset-x-0 after:-top-2 after:-bottom-8 focus-visible:ring-3 focus-visible:ring-ring/50 sm:after:-bottom-2"
+                  >
+                    {bar}
+                    {label}
+                  </button>
+                ) : (
+                  <div className="flex flex-col gap-1.5">
+                    {bar}
+                    {label}
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ol>
       </div>
 
